@@ -1,0 +1,119 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import petstore from '../../../tests/fixtures/petstore-3.0.yaml?raw'
+import { buildModel } from '../../core/buildModel.ts'
+import type { ApiModel } from '../../core/model.ts'
+import { parseSpec } from '../../core/parse.ts'
+import DiagramView from './DiagramView.tsx'
+
+vi.mock('./GraphCanvas.tsx', () => ({
+  GraphCanvas: ({
+    nodes,
+    edges,
+  }: {
+    nodes: Array<{ id: string }>
+    edges: unknown[]
+  }) => (
+    <div data-testid="graph">
+      <p data-testid="graph-counts">
+        {nodes.length} nodes / {edges.length} edges
+      </p>
+      {nodes.map((node) => (
+        <span key={node.id}>{node.id}</span>
+      ))}
+    </div>
+  ),
+}))
+
+async function loadModel(raw: string): Promise<ApiModel> {
+  const result = await parseSpec(raw)
+  if (!result.ok) {
+    throw new Error(result.errors.map((error) => error.message).join(' | '))
+  }
+  return buildModel(result.spec)
+}
+
+const model = await loadModel(petstore)
+
+describe('DiagramView', () => {
+  it('switches between the schema graph and endpoint map', async () => {
+    const user = userEvent.setup()
+    render(
+      <DiagramView
+        model={model}
+        dark={false}
+        onOpenEndpoint={() => undefined}
+      />,
+    )
+
+    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
+      '3 nodes / 1 edges',
+    )
+
+    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
+
+    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
+      '7 nodes / 4 edges',
+    )
+    expect(screen.getByText('tag:pets')).toBeInTheDocument()
+    expect(screen.getByText('endpoint:listPets')).toBeInTheDocument()
+    expect(screen.getByText('schema:Pet')).toBeInTheDocument()
+  })
+
+  it('reports search matches and focuses on a schema', async () => {
+    const user = userEvent.setup()
+    render(
+      <DiagramView
+        model={model}
+        dark={false}
+        onOpenEndpoint={() => undefined}
+      />,
+    )
+
+    const search = screen.getByRole('searchbox', {
+      name: /search diagram nodes/i,
+    })
+
+    await user.type(search, 'PetStatus')
+    expect(screen.getByText('1 match')).toBeInTheDocument()
+
+    await user.clear(search)
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Focus' }),
+      'Pet',
+    )
+
+    expect(screen.getByText(/focused on/i)).toHaveTextContent('Pet')
+    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
+      '2 nodes / 1 edges',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Exit focus' }))
+    expect(screen.queryByText(/focused on/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
+      '3 nodes / 1 edges',
+    )
+  })
+
+  it('filters the endpoint map by tag', async () => {
+    const user = userEvent.setup()
+    render(
+      <DiagramView
+        model={model}
+        dark={false}
+        onOpenEndpoint={() => undefined}
+      />,
+    )
+
+    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Tag' }),
+      'pets',
+    )
+
+    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
+      '7 nodes / 4 edges',
+    )
+  })
+})

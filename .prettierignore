@@ -2,3 +2,5 @@ dist
 node_modules
 coverage
 package-lock.json
+# Intentionally invalid YAML: used by parseSpec tests to check error handling.
+tests/fixtures/invalid.yaml

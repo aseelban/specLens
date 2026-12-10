@@ -1,1 +1,11 @@
 @import 'tailwindcss';
+
+/* Class-based dark mode so the explorer's theme toggle can drive Tailwind and
+   React Flow together. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html,
+body,
+#root {
+  height: 100%;
+}

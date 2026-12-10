@@ -1,0 +1,15 @@
+openapi: 3.0.3
+info:
+  title: External Reference API
+  version: 1.0.0
+paths:
+  /shared:
+    get:
+      operationId: getShared
+      responses:
+        '200':
+          description: A shared resource
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Shared'

@@ -1,0 +1,39 @@
+openapi: 3.0.3
+info:
+  title: Circular Reference API
+  version: 1.0.0
+  description: A spec whose schemas reference each other in a cycle.
+paths:
+  /nodes:
+    get:
+      operationId: listNodes
+      responses:
+        '200':
+          description: A list of nodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Node'
+components:
+  schemas:
+    Node:
+      type: object
+      properties:
+        id:
+          type: string
+        next:
+          $ref: '#/components/schemas/Node'
+        parent:
+          $ref: '#/components/schemas/Node'
+    A:
+      type: object
+      properties:
+        b:
+          $ref: '#/components/schemas/B'
+    B:
+      type: object
+      properties:
+        a:
+          $ref: '#/components/schemas/A'

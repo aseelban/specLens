@@ -1,0 +1,581 @@
+import { useId, useMemo, useState } from 'react'
+import type { NodeMouseHandler } from '@xyflow/react'
+import type { ApiModel, HttpMethod } from '../../core/model.ts'
+import {
+  buildEndpointMap,
+  buildSchemaGraph,
+  getConnectedNodeIds,
+  layoutGraph,
+  schemaNames,
+  searchGraphNodes,
+  type EndpointNodeData,
+  type GraphEdge,
+  type GraphNode,
+  type SchemaNodeData,
+  type TagNodeData,
+} from '../../core/graph.ts'
+import { HTTP_METHODS, methodAccent } from '../methodStyles.ts'
+import { GraphCanvas } from './GraphCanvas.tsx'
+
+type DiagramViewProps = {
+  model: ApiModel
+  dark: boolean
+  onOpenEndpoint: (endpointId: string) => void
+}
+
+type DiagramMode = 'schemas' | 'endpoints'
+
+type BuiltGraph = {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  truncated: boolean
+  warning?: string
+}
+
+const FOCUS_DEPTHS = [1, 2, 3, 4] as const
+
+const controlClass =
+  'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 dark:focus:ring-sky-500/30'
+
+const primaryButtonClass =
+  'inline-flex items-center justify-center rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white'
+
+const secondaryButtonClass =
+  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+
+function useTagOptions(model: ApiModel): string[] {
+  return useMemo(() => {
+    const names = new Set(model.tags.map((tag) => tag.name))
+    for (const endpoint of model.endpoints) {
+      for (const tag of endpoint.tags) names.add(tag)
+    }
+    return [...names].sort((a, b) => a.localeCompare(b))
+  }, [model])
+}
+
+function buildGraph(
+  model: ApiModel,
+  mode: DiagramMode,
+  tag: string,
+  focusSchema: string | null,
+  focusDepth: number,
+): BuiltGraph {
+  if (mode === 'schemas') {
+    const result = buildSchemaGraph(model, {
+      focus: focusSchema
+        ? { schema: focusSchema, depth: focusDepth }
+        : undefined,
+      tag: tag === 'all' ? undefined : tag,
+    })
+
+    return {
+      ...result,
+      nodes: layoutGraph(result.nodes, result.edges),
+    }
+  }
+
+  return buildEndpointMap(model, { tag: tag === 'all' ? undefined : tag })
+}
+
+function Legend({ mode }: { mode: DiagramMode }) {
+  if (mode === 'endpoints') {
+    return (
+      <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[16rem] rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
+        <p className="mb-1 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          HTTP method
+        </p>
+        <div className="flex flex-wrap gap-x-2.5 gap-y-1">
+          {HTTP_METHODS.map((method) => (
+            <span key={method} className="inline-flex items-center gap-1">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: methodAccent[method] }}
+              />
+              {method}
+            </span>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
+      <p className="mb-1 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        Reference
+      </p>
+      <div className="flex flex-col gap-1">
+        <span className="inline-flex items-center gap-2">
+          <span className="inline-block w-6 border-t-2 border-slate-400" />
+          required
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <span className="inline-block w-6 border-t-2 border-dashed border-slate-400" />
+          array
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <span className="inline-block w-6 border-t-2 border-dotted border-slate-400" />
+          optional
+        </span>
+      </div>
+    </div>
+  )
+}
+
+type SelectedNodePanelProps = {
+  data: SchemaNodeData | EndpointNodeData | TagNodeData
+  focusSchema: string | null
+  focusDepth: number
+  onFocus: (schemaName: string) => void
+  onExitFocus: () => void
+  onDepthChange: (depth: number) => void
+  onOpenEndpoint: (endpointId: string) => void
+  onClear: () => void
+}
+
+function SelectedNodePanel({
+  data,
+  focusSchema,
+  focusDepth,
+  onFocus,
+  onExitFocus,
+  onDepthChange,
+  onOpenEndpoint,
+  onClear,
+}: SelectedNodePanelProps) {
+  const title = data.kind === 'endpoint' ? data.path : data.name
+  const description = data.kind === 'endpoint' ? data.summary : data.description
+
+  return (
+    <aside
+      aria-label="Selected diagram node"
+      className="absolute right-3 top-3 z-10 w-64 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          {data.kind === 'schema'
+            ? 'Schema'
+            : data.kind === 'tag'
+              ? 'Tag'
+              : 'Endpoint'}
+        </p>
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label="Clear selection"
+          className="-mt-1 inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+        >
+          ×
+        </button>
+      </div>
+
+      <p className="mt-1 break-all font-mono text-sm font-semibold text-slate-900 dark:text-slate-50">
+        {title}
+      </p>
+
+      {description ? (
+        <p className="mt-1 max-h-24 overflow-auto text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          {description}
+        </p>
+      ) : null}
+
+      {data.kind === 'schema' ? (
+        <div className="mt-3 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => onFocus(data.name)}
+            className={primaryButtonClass}
+          >
+            {focusSchema === data.name
+              ? 'Re-fit focus'
+              : 'Focus on this schema'}
+          </button>
+          {focusSchema === data.name ? (
+            <button
+              type="button"
+              onClick={onExitFocus}
+              className={secondaryButtonClass}
+            >
+              Exit focus
+            </button>
+          ) : null}
+          <label className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+            Depth
+            <select
+              value={focusDepth}
+              onChange={(event) => onDepthChange(Number(event.target.value))}
+              className={controlClass}
+            >
+              {FOCUS_DEPTHS.map((depth) => (
+                <option key={depth} value={depth}>
+                  {depth}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+            Includes incoming and outgoing references up to this depth.
+          </p>
+        </div>
+      ) : null}
+
+      {data.kind === 'tag' ? (
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          {data.endpointCount} endpoint
+          {data.endpointCount === 1 ? '' : 's'} in this tag. The connected
+          endpoints and schemas are highlighted.
+        </p>
+      ) : null}
+
+      {data.kind === 'endpoint' ? (
+        <button
+          type="button"
+          onClick={() => onOpenEndpoint(data.endpointId)}
+          className={`${primaryButtonClass} mt-3 w-full`}
+        >
+          Open endpoint details
+        </button>
+      ) : null}
+    </aside>
+  )
+}
+
+/** Schema relationship graph and endpoint map with a shared toolbar. */
+export default function DiagramView({
+  model,
+  dark,
+  onOpenEndpoint,
+}: DiagramViewProps) {
+  const [mode, setMode] = useState<DiagramMode>('schemas')
+  const [query, setQuery] = useState('')
+  const [tag, setTag] = useState('all')
+  const [focusSchema, setFocusSchema] = useState<string | null>(null)
+  const [focusDepth, setFocusDepth] = useState(1)
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const searchId = useId()
+
+  const tagOptions = useTagOptions(model)
+  const availableSchemas = useMemo(() => schemaNames(model), [model])
+
+  const graph = useMemo(
+    () => buildGraph(model, mode, tag, focusSchema, focusDepth),
+    [model, mode, tag, focusSchema, focusDepth],
+  )
+
+  const matches = useMemo(
+    () => searchGraphNodes(graph.nodes, query),
+    [graph.nodes, query],
+  )
+
+  const selectedNode = graph.nodes.find((node) => node.id === selectedNodeId)
+
+  const highlighted = useMemo(() => {
+    const connected = selectedNode
+      ? getConnectedNodeIds(graph.nodes, graph.edges, selectedNode.id, 2)
+      : new Set<string>()
+
+    for (const id of matches) connected.add(id)
+
+    return connected.size > 0 ? connected : null
+  }, [graph.nodes, graph.edges, selectedNode, matches])
+
+  const displayNodes = useMemo(
+    () =>
+      graph.nodes.map((node) => {
+        const dim = highlighted ? !highlighted.has(node.id) : false
+        return {
+          ...node,
+          selected: node.id === selectedNodeId,
+          style: {
+            ...node.style,
+            opacity: dim ? 0.2 : 1,
+            transition: 'opacity 150ms ease',
+          },
+        }
+      }),
+    [graph.nodes, highlighted, selectedNodeId],
+  )
+
+  const displayEdges = useMemo(
+    () =>
+      graph.edges.map((edge) => {
+        const dim =
+          highlighted !== null &&
+          !(highlighted.has(edge.source) && highlighted.has(edge.target))
+        const method = edge.data?.kind === 'uses' ? edge.data.method : undefined
+
+        return {
+          ...edge,
+          style: {
+            ...(method
+              ? { stroke: methodAccent[method], strokeWidth: 1.5 }
+              : {}),
+            ...edge.style,
+            opacity: dim ? 0.08 : 1,
+          },
+          labelStyle: {
+            fill: dark ? '#cbd5e1' : '#475569',
+            fontSize: 10,
+          },
+          labelBgStyle: {
+            fill: dark ? '#0f172a' : '#ffffff',
+            fillOpacity: 0.88,
+          },
+        }
+      }),
+    [graph.edges, highlighted, dark],
+  )
+
+  const fitViewSignature = `${mode}:${tag}:${focusSchema ?? ''}:${focusDepth}:${graph.nodes.length}`
+
+  const onNodeClick: NodeMouseHandler = (_event, node) => {
+    if (node.type === 'endpoint') {
+      const data = node.data as EndpointNodeData
+      onOpenEndpoint(data.endpointId)
+      return
+    }
+
+    setSelectedNodeId(node.id)
+  }
+
+  const onNodeDoubleClick: NodeMouseHandler = (_event, node) => {
+    if (node.type === 'endpoint') {
+      const data = node.data as EndpointNodeData
+      onOpenEndpoint(data.endpointId)
+      return
+    }
+
+    if (node.type === 'schema') {
+      const data = node.data as SchemaNodeData
+      setSelectedNodeId(node.id)
+      setMode('schemas')
+      setTag('all')
+      setFocusSchema(data.name)
+    }
+  }
+
+  function focusOnSchema(schemaName: string) {
+    setMode('schemas')
+    setTag('all')
+    setFocusSchema(schemaName)
+    setSelectedNodeId(`schema:${schemaName}`)
+  }
+
+  function resetFilters() {
+    setTag('all')
+    setFocusSchema(null)
+    setSelectedNodeId(null)
+    setQuery('')
+  }
+
+  const selectedData = selectedNode?.data
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
+        <div
+          role="tablist"
+          aria-label="Diagram view"
+          className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'schemas'}
+            onClick={() => {
+              setMode('schemas')
+              setSelectedNodeId(null)
+            }}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+              mode === 'schemas'
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            Schema graph
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'endpoints'}
+            onClick={() => {
+              setMode('endpoints')
+              setFocusSchema(null)
+              setSelectedNodeId(null)
+            }}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+              mode === 'endpoints'
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+            }`}
+          >
+            Endpoint map
+          </button>
+        </div>
+
+        <div className="min-w-0">
+          <label htmlFor={searchId} className="sr-only">
+            Search diagram nodes
+          </label>
+          <input
+            id={searchId}
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search nodes…"
+            className={`${controlClass} w-44`}
+          />
+        </div>
+
+        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          Tag
+          <select
+            value={tag}
+            onChange={(event) => {
+              setTag(event.target.value)
+              setSelectedNodeId(null)
+            }}
+            className={controlClass}
+          >
+            <option value="all">All tags</option>
+            {tagOptions.map((tagName) => (
+              <option key={tagName} value={tagName}>
+                {tagName}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {mode === 'schemas' ? (
+          <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            Focus
+            <select
+              value={focusSchema ?? ''}
+              onChange={(event) => {
+                setFocusSchema(event.target.value || null)
+                setSelectedNodeId(null)
+              }}
+              className={`${controlClass} max-w-40`}
+            >
+              <option value="">No focus</option>
+              {availableSchemas.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        {focusSchema ? (
+          <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            Depth
+            <select
+              value={focusDepth}
+              onChange={(event) => setFocusDepth(Number(event.target.value))}
+              className={controlClass}
+            >
+              {FOCUS_DEPTHS.map((depth) => (
+                <option key={depth} value={depth}>
+                  {depth}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        <p className="ml-auto text-xs text-slate-500 dark:text-slate-400">
+          {query.trim()
+            ? `${matches.size.toLocaleString()} match${matches.size === 1 ? '' : 'es'}`
+            : `${graph.nodes.length.toLocaleString()} nodes`}
+        </p>
+      </div>
+
+      {graph.truncated ? (
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <span className="min-w-0 flex-1">{graph.warning}</span>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className={secondaryButtonClass}
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : null}
+
+      {query.trim() && matches.size === 0 ? (
+        <div
+          role="status"
+          className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
+        >
+          No visible node matches “{query.trim()}”. Try another name or clear
+          the tag/focus filters.
+        </div>
+      ) : null}
+
+      {focusSchema ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+          <span>
+            Focused on{' '}
+            <code className="font-mono font-semibold">{focusSchema}</code> up to
+            depth {focusDepth}.
+          </span>
+          <button
+            type="button"
+            onClick={() => setFocusSchema(null)}
+            className={secondaryButtonClass}
+          >
+            Exit focus
+          </button>
+        </div>
+      ) : null}
+
+      <div className="relative min-h-0 flex-1">
+        {graph.nodes.length === 0 ? (
+          <div className="flex h-full items-center justify-center p-6 text-center">
+            <div>
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                No nodes to show
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Adjust the tag filter or focus selection to widen the graph.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <GraphCanvas
+            nodes={displayNodes}
+            edges={displayEdges}
+            dark={dark}
+            fitViewSignature={fitViewSignature}
+            onNodeClick={onNodeClick}
+            onNodeDoubleClick={onNodeDoubleClick}
+            onPaneClick={() => setSelectedNodeId(null)}
+          />
+        )}
+
+        <Legend mode={mode} />
+
+        {selectedData ? (
+          <SelectedNodePanel
+            data={selectedData}
+            focusSchema={focusSchema}
+            focusDepth={focusDepth}
+            onFocus={focusOnSchema}
+            onExitFocus={() => setFocusSchema(null)}
+            onDepthChange={setFocusDepth}
+            onOpenEndpoint={onOpenEndpoint}
+            onClear={() => setSelectedNodeId(null)}
+          />
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+/** Re-exported for tests and potential callers that want the method names. */
+export type { HttpMethod }

@@ -13,10 +13,10 @@ type InputScreenProps = {
 }
 
 const fieldClass =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-60'
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:ring-sky-500/30'
 
 const buttonClass =
-  'inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white'
 
 function isSpecFile(file: File): boolean {
   return SPEC_FILE.test(file.name)
@@ -145,13 +145,13 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
       aria-busy={loading}
     >
       <header className="flex flex-col gap-2">
-        <p className="text-sm font-medium tracking-wide text-sky-800">
+        <p className="text-sm font-medium tracking-wide text-sky-800 dark:text-sky-300">
           SpecLens
         </p>
         <h1 className="text-3xl font-semibold tracking-tight">
           Load an OpenAPI spec
         </h1>
-        <p className="text-slate-600">
+        <p className="text-slate-600 dark:text-slate-300">
           Files and pasted text are read in this browser and are not uploaded. A
           URL is fetched directly from your browser; if that is blocked, use a
           file or paste.
@@ -175,12 +175,14 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
         onDragLeave={onDragLeave}
         onDrop={onDrop}
         className={`flex flex-col gap-3 rounded-xl border border-dashed px-4 py-6 ${
-          dragOver ? 'border-sky-600 bg-sky-50' : 'border-slate-300 bg-white'
+          dragOver
+            ? 'border-sky-600 bg-sky-50 dark:border-sky-400 dark:bg-sky-500/10'
+            : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'
         }`}
       >
         <div>
           <h2 className="text-base font-medium">File</h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             Drop a <span className="font-medium">.json</span>,{' '}
             <span className="font-medium">.yaml</span>, or{' '}
             <span className="font-medium">.yml</span> file here, or choose one.
@@ -191,7 +193,7 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
         </label>
         <input
           id="spec-file"
-          className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white disabled:opacity-60"
+          className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white disabled:opacity-60 dark:file:bg-slate-100 dark:file:text-slate-900"
           type="file"
           accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
           onChange={onFileChange}
@@ -204,7 +206,9 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
           <label htmlFor="spec-paste" className="text-base font-medium">
             Paste a spec
           </label>
-          <p className="mt-1 text-sm text-slate-600">JSON or YAML text.</p>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            JSON or YAML text.
+          </p>
         </div>
         <textarea
           id="spec-paste"
@@ -227,7 +231,7 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
           <label htmlFor="spec-url" className="text-base font-medium">
             Spec URL
           </label>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             Fetched from your browser. Cross-origin hosts must allow CORS.
           </p>
         </div>
@@ -249,14 +253,14 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
       </form>
 
       {loading ? (
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
           Loading spec…
         </p>
       ) : null}
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
         >
           {error}
         </p>
