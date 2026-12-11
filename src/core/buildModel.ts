@@ -101,6 +101,17 @@ function unescapePointerSegment(segment: string): string {
   return decoded.replace(/~1/g, '/').replace(/~0/g, '~')
 }
 
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+function nonNegativeInteger(value: unknown): number | undefined {
+  const number = finiteNumber(value)
+  return number !== undefined && Number.isInteger(number) && number >= 0
+    ? number
+    : undefined
+}
+
 /* -------------------------------------------------------------------------- */
 /* Reference helpers                                                           */
 /* -------------------------------------------------------------------------- */
@@ -253,6 +264,15 @@ function buildSchemaRef(def: UnknownObject): SchemaRef {
     oneOf: refNames(def.oneOf),
     allOf: refNames(def.allOf),
     anyOf: refNames(def.anyOf),
+    example: def.example,
+    examples: Array.isArray(def.examples) ? def.examples : undefined,
+    default: def.default,
+    minimum: finiteNumber(def.minimum),
+    maximum: finiteNumber(def.maximum),
+    minLength: nonNegativeInteger(def.minLength),
+    maxLength: nonNegativeInteger(def.maxLength),
+    minItems: nonNegativeInteger(def.minItems),
+    maxItems: nonNegativeInteger(def.maxItems),
   }
 }
 
@@ -406,6 +426,7 @@ function buildParameters(
       deprecated: parameter.deprecated === true,
       schemaName: extractNamedSchema(schema),
       type: schema ? schemaType(schema) : undefined,
+      schema: schema ? buildSchemaRef(schema) : undefined,
     }
   })
 }
@@ -418,12 +439,14 @@ function buildRequestBody(
 
   const body = resolveMaybeRef(operation.requestBody, doc)
   const content = asObject(body.content)
+  const schema = firstContentSchema(content)
 
   return {
     required: body.required === true,
     description: text(body.description),
     contentTypes: Object.keys(content),
-    schemaName: extractNamedSchema(firstContentSchema(content)),
+    schemaName: extractNamedSchema(schema),
+    schema: schema ? buildSchemaRef(schema) : undefined,
   }
 }
 
@@ -438,12 +461,14 @@ function buildResponses(
     if (!isObject(rawValue)) continue
     const response = resolveMaybeRef(rawValue, doc)
     const content = asObject(response.content)
+    const schema = firstContentSchema(content)
 
     responses[status] = {
       status,
       description: text(response.description) ?? '',
       contentTypes: Object.keys(content),
-      schemaName: extractNamedSchema(firstContentSchema(content)),
+      schemaName: extractNamedSchema(schema),
+      schema: schema ? buildSchemaRef(schema) : undefined,
     }
   }
 

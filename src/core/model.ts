@@ -63,6 +63,18 @@ export interface SchemaRef {
   allOf?: string[]
   /** Named schemas referenced from `anyOf`. */
   anyOf?: string[]
+  /** OpenAPI `example` value, preferred by mock generation. */
+  example?: unknown
+  /** JSON Schema `examples` array. */
+  examples?: unknown[]
+  /** OpenAPI/JSON Schema default value. */
+  default?: unknown
+  minimum?: number
+  maximum?: number
+  minLength?: number
+  maxLength?: number
+  minItems?: number
+  maxItems?: number
 }
 
 export interface SchemaProperty extends SchemaRef {
@@ -92,6 +104,8 @@ export interface ApiParameter {
   schemaName?: string
   /** Primitive/inline type when it is not a named schema. */
   type?: string
+  /** Full inline schema, used for placeholders and mock values. */
+  schema?: SchemaRef
 }
 
 export interface ApiRequestBody {
@@ -100,6 +114,8 @@ export interface ApiRequestBody {
   contentTypes: string[]
   /** Named schema used by the first media type with a schema. */
   schemaName?: string
+  /** Inline schema used by the first media type with a schema. */
+  schema?: SchemaRef
 }
 
 export interface ApiResponse {
@@ -108,6 +124,8 @@ export interface ApiResponse {
   contentTypes: string[]
   /** Named schema used by the first media type with a schema. */
   schemaName?: string
+  /** Inline schema used by the first media type with a schema. */
+  schema?: SchemaRef
 }
 
 export type ApiSecurityRequirement = Record<string, string[]>

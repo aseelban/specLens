@@ -130,4 +130,26 @@ describe('Explorer', () => {
       screen.getByRole('heading', { name: 'No endpoint selected' }),
     ).toBeInTheDocument()
   })
+
+  it('shows generated snippets and mock data in the Code tab', async () => {
+    const user = userEvent.setup()
+    renderExplorer()
+
+    await user.click(screen.getByRole('tab', { name: 'Code' }))
+
+    expect(screen.getByRole('button', { name: 'fetch' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'axios' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'React Query' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'axios' }))
+    expect(screen.getByText(/import axios from 'axios'/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Mock data' }))
+    expect(
+      screen.getByRole('heading', { name: 'Mock data' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/seeded/)).toBeInTheDocument()
+  })
 })

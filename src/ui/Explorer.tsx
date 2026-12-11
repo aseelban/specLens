@@ -20,6 +20,7 @@ import type {
   ApiParameter,
   ApiResponse,
 } from '../core/model.ts'
+import { EndpointCode } from './EndpointCode.tsx'
 import { MethodBadge } from './MethodBadge.tsx'
 import { SchemaTree } from './SchemaTree.tsx'
 
@@ -552,6 +553,17 @@ function EndpointDetails({
     )
   }
 
+  return <EndpointDetailsContent model={model} endpoint={endpoint} />
+}
+
+function EndpointDetailsContent({
+  model,
+  endpoint,
+}: {
+  model: ApiModel
+  endpoint: ApiEndpoint
+}) {
+  const [tab, setTab] = useState<'overview' | 'code'>('overview')
   const title =
     endpoint.summary ??
     endpoint.operationId ??
@@ -597,10 +609,49 @@ function EndpointDetails({
         ))}
       </div>
 
-      <ParametersSection endpoint={endpoint} />
-      <RequestBodySection model={model} endpoint={endpoint} />
-      <ResponsesSection model={model} endpoint={endpoint} />
-      <SecuritySection model={model} endpoint={endpoint} />
+      <div
+        role="tablist"
+        aria-label="Endpoint view"
+        className="mt-5 flex w-fit gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'overview'}
+          onClick={() => setTab('overview')}
+          className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+            tab === 'overview'
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+          }`}
+        >
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'code'}
+          onClick={() => setTab('code')}
+          className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+            tab === 'code'
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+          }`}
+        >
+          Code
+        </button>
+      </div>
+
+      {tab === 'overview' ? (
+        <>
+          <ParametersSection endpoint={endpoint} />
+          <RequestBodySection model={model} endpoint={endpoint} />
+          <ResponsesSection model={model} endpoint={endpoint} />
+          <SecuritySection model={model} endpoint={endpoint} />
+        </>
+      ) : (
+        <EndpointCode key={endpoint.id} model={model} endpoint={endpoint} />
+      )}
     </article>
   )
 }
