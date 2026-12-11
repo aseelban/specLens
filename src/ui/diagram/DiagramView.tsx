@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import type { NodeMouseHandler } from '@xyflow/react'
 import type { ApiModel, HttpMethod } from '../../core/model.ts'
 import {
@@ -15,6 +15,7 @@ import {
   type TagNodeData,
 } from '../../core/graph.ts'
 import { HTTP_METHODS, methodAccent } from '../methodStyles.ts'
+import { ExportMenu } from './ExportMenu.tsx'
 import { GraphCanvas } from './GraphCanvas.tsx'
 
 type DiagramViewProps = {
@@ -253,6 +254,7 @@ export default function DiagramView({
   const [focusDepth, setFocusDepth] = useState(1)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const searchId = useId()
+  const canvasRef = useRef<HTMLDivElement>(null)
 
   const tagOptions = useTagOptions(model)
   const availableSchemas = useMemo(() => schemaNames(model), [model])
@@ -484,11 +486,22 @@ export default function DiagramView({
           </label>
         ) : null}
 
-        <p className="ml-auto text-xs text-slate-500 dark:text-slate-400">
-          {query.trim()
-            ? `${matches.size.toLocaleString()} match${matches.size === 1 ? '' : 'es'}`
-            : `${graph.nodes.length.toLocaleString()} nodes`}
-        </p>
+        <div className="ml-auto flex items-center gap-2">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {query.trim()
+              ? `${matches.size.toLocaleString()} match${matches.size === 1 ? '' : 'es'}`
+              : `${graph.nodes.length.toLocaleString()} nodes`}
+          </p>
+          {graph.nodes.length > 0 ? (
+            <ExportMenu
+              nodes={displayNodes}
+              apiTitle={model.info.title}
+              apiVersion={model.info.version}
+              view={mode === 'schemas' ? 'schema-graph' : 'endpoint-map'}
+              containerRef={canvasRef}
+            />
+          ) : null}
+        </div>
       </div>
 
       {graph.truncated ? (
@@ -534,7 +547,7 @@ export default function DiagramView({
         </div>
       ) : null}
 
-      <div className="relative min-h-0 flex-1">
+      <div ref={canvasRef} className="relative min-h-0 flex-1">
         {graph.nodes.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6 text-center">
             <div>
