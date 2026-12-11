@@ -11,6 +11,10 @@ import {
 } from 'react'
 import { FixedSizeList, type ListChildComponentProps } from 'react-window'
 import type {
+  DiagramGraphOptions,
+  DiagramGraphResult,
+} from '../core/diagram.ts'
+import type {
   ApiEndpoint,
   ApiModel,
   ApiParameter,
@@ -26,6 +30,11 @@ type ExplorerProps = {
   onLoadDifferentSpec: () => void
   dark: boolean
   onToggleDark: () => void
+  /**
+   * Optional worker-backed layout function. When omitted (for example in
+   * tests), DiagramView computes the layout locally with the same pure code.
+   */
+  layoutDiagram?: (options: DiagramGraphOptions) => Promise<DiagramGraphResult>
 }
 
 type View = 'details' | 'diagram'
@@ -601,6 +610,7 @@ export function Explorer({
   onLoadDifferentSpec,
   dark,
   onToggleDark,
+  layoutDiagram,
 }: ExplorerProps) {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -878,6 +888,7 @@ export function Explorer({
                 <DiagramView
                   model={model}
                   dark={dark}
+                  layoutDiagram={layoutDiagram}
                   onOpenEndpoint={openEndpointFromDiagram}
                 />
               </Suspense>

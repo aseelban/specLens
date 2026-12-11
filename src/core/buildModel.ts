@@ -20,6 +20,16 @@ import type {
 } from './model.ts'
 import type { OpenApiDocument } from './parse.ts'
 
+export type BuildModelProgressPhase = 'endpoints' | 'schemas' | 'done'
+
+/** Progress emitted while the normalized spec becomes an {@link ApiModel}. */
+export type BuildModelProgress = {
+  phase: BuildModelProgressPhase
+  /** Between 0 and 1. */
+  progress: number
+  message: string
+}
+
 type UnknownObject = Record<string, unknown>
 
 /** Canonical method order so the generated endpoints are deterministic. */
@@ -592,18 +602,50 @@ function buildSecuritySchemes(
  * Convert a parsed (and already normalized to OpenAPI 3.x) document into the
  * internal {@link ApiModel}. Schema references are preserved as names.
  */
-export function buildModel(spec: OpenApiDocument): ApiModel {
+export function buildModel(
+  spec: OpenApiDocument,
+  onProgress?: (progress: BuildModelProgress) => void,
+): ApiModel {
   const doc = spec as UnknownObject
-  const endpoints = buildEndpoints(doc)
 
-  return {
+  onProgress?.({
+    phase: 'endpoints',
+    progress: 0.05,
+    message: 'Reading paths and operations…',
+  })
+  const endpoints = buildEndpoints(doc)
+  onProgress?.({
+    phase: 'endpoints',
+    progress: 0.5,
+    message: `${endpoints.length.toLocaleString()} endpoint${
+      endpoints.length === 1 ? '' : 's'
+    } found.`,
+  })
+
+  onProgress?.({
+    phase: 'schemas',
+    progress: 0.55,
+    message: 'Building schema references…',
+  })
+  const schemas = buildSchemas(doc)
+  onProgress?.({
+    phase: 'schemas',
+    progress: 0.85,
+    message: 'Schemas ready.',
+  })
+
+  const model: ApiModel = {
     info: buildInfo(doc),
     servers: buildServers(doc),
     tags: buildTags(doc, endpoints),
     endpoints,
-    schemas: buildSchemas(doc),
+    schemas,
     securitySchemes: buildSecuritySchemes(doc),
   }
+
+  onProgress?.({ phase: 'done', progress: 1, message: 'API model ready.' })
+
+  return model
 }
 
 /** All endpoints carrying the given tag. */

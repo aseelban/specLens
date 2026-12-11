@@ -1,19 +1,20 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { NodeMouseHandler } from '@xyflow/react'
-import type { ApiModel, HttpMethod } from '../../core/model.ts'
 import {
-  buildEndpointMap,
-  buildSchemaGraph,
+  buildDiagramGraph,
+  type DiagramGraphOptions,
+  type DiagramGraphResult,
+  type DiagramMode,
+} from '../../core/diagram.ts'
+import {
   getConnectedNodeIds,
-  layoutGraph,
   schemaNames,
   searchGraphNodes,
   type EndpointNodeData,
-  type GraphEdge,
-  type GraphNode,
   type SchemaNodeData,
   type TagNodeData,
 } from '../../core/graph.ts'
+import type { ApiModel, HttpMethod } from '../../core/model.ts'
 import { HTTP_METHODS, methodAccent } from '../methodStyles.ts'
 import { ExportMenu } from './ExportMenu.tsx'
 import { GraphCanvas } from './GraphCanvas.tsx'
@@ -22,18 +23,24 @@ type DiagramViewProps = {
   model: ApiModel
   dark: boolean
   onOpenEndpoint: (endpointId: string) => void
-}
-
-type DiagramMode = 'schemas' | 'endpoints'
-
-type BuiltGraph = {
-  nodes: GraphNode[]
-  edges: GraphEdge[]
-  truncated: boolean
-  warning?: string
+  /** Worker-backed layout. Falls back to the pure function when omitted. */
+  layoutDiagram?: (options: DiagramGraphOptions) => Promise<DiagramGraphResult>
 }
 
 const FOCUS_DEPTHS = [1, 2, 3, 4] as const
+
+const EMPTY_GRAPH: DiagramGraphResult = {
+  nodes: [],
+  edges: [],
+  truncated: false,
+}
+
+type LayoutState = {
+  /** Layout request key that produced this result. */
+  key: string | null
+  graph: DiagramGraphResult
+  error: string | null
+}
 
 const controlClass =
   'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 dark:focus:ring-sky-500/30'
@@ -52,30 +59,6 @@ function useTagOptions(model: ApiModel): string[] {
     }
     return [...names].sort((a, b) => a.localeCompare(b))
   }, [model])
-}
-
-function buildGraph(
-  model: ApiModel,
-  mode: DiagramMode,
-  tag: string,
-  focusSchema: string | null,
-  focusDepth: number,
-): BuiltGraph {
-  if (mode === 'schemas') {
-    const result = buildSchemaGraph(model, {
-      focus: focusSchema
-        ? { schema: focusSchema, depth: focusDepth }
-        : undefined,
-      tag: tag === 'all' ? undefined : tag,
-    })
-
-    return {
-      ...result,
-      nodes: layoutGraph(result.nodes, result.edges),
-    }
-  }
-
-  return buildEndpointMap(model, { tag: tag === 'all' ? undefined : tag })
 }
 
 function Legend({ mode }: { mode: DiagramMode }) {
@@ -245,6 +228,7 @@ function SelectedNodePanel({
 export default function DiagramView({
   model,
   dark,
+  layoutDiagram,
   onOpenEndpoint,
 }: DiagramViewProps) {
   const [mode, setMode] = useState<DiagramMode>('schemas')
@@ -253,16 +237,72 @@ export default function DiagramView({
   const [focusSchema, setFocusSchema] = useState<string | null>(null)
   const [focusDepth, setFocusDepth] = useState(1)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [layoutState, setLayoutState] = useState<LayoutState>({
+    key: null,
+    graph: EMPTY_GRAPH,
+    error: null,
+  })
+  const [retryToken, setRetryToken] = useState(0)
   const searchId = useId()
   const canvasRef = useRef<HTMLDivElement>(null)
+  const layoutRequest = useRef(0)
 
   const tagOptions = useTagOptions(model)
   const availableSchemas = useMemo(() => schemaNames(model), [model])
 
-  const graph = useMemo(
-    () => buildGraph(model, mode, tag, focusSchema, focusDepth),
-    [model, mode, tag, focusSchema, focusDepth],
+  const graphOptions = useMemo<DiagramGraphOptions>(
+    () => ({
+      mode,
+      tag: tag === 'all' ? undefined : tag,
+      focus:
+        mode === 'schemas' && focusSchema
+          ? { schema: focusSchema, depth: focusDepth }
+          : undefined,
+    }),
+    [mode, tag, focusSchema, focusDepth],
   )
+
+  const layoutKey = `${retryToken}:${mode}:${tag}:${focusSchema ?? ''}:${focusDepth}`
+
+  // Tests and non-worker callers use the same pure builder synchronously.
+  const syncGraph = useMemo(
+    () => (layoutDiagram ? null : buildDiagramGraph(model, graphOptions)),
+    [layoutDiagram, model, graphOptions],
+  )
+
+  const graph = syncGraph ?? layoutState.graph
+  const layouting = layoutDiagram !== undefined && layoutState.key !== layoutKey
+  const layoutError = layoutState.key === layoutKey ? layoutState.error : null
+
+  useEffect(() => {
+    if (!layoutDiagram) return
+
+    const requestId = layoutRequest.current + 1
+    layoutRequest.current = requestId
+    let cancelled = false
+
+    void layoutDiagram(graphOptions)
+      .then((result) => {
+        if (cancelled || requestId !== layoutRequest.current) return
+        setLayoutState({ key: layoutKey, graph: result, error: null })
+      })
+      .catch((cause: unknown) => {
+        if (cancelled || requestId !== layoutRequest.current) return
+        setLayoutState({
+          key: layoutKey,
+          graph: EMPTY_GRAPH,
+          error:
+            cause instanceof Error
+              ? cause.message
+              : 'The diagram could not be laid out.',
+        })
+      })
+
+    return () => {
+      cancelled = true
+    }
+    // `model` is included because the worker caches it for layout requests.
+  }, [layoutDiagram, graphOptions, layoutKey, model])
 
   const matches = useMemo(
     () => searchGraphNodes(graph.nodes, query),
@@ -487,12 +527,22 @@ export default function DiagramView({
         ) : null}
 
         <div className="ml-auto flex items-center gap-2">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {query.trim()
-              ? `${matches.size.toLocaleString()} match${matches.size === 1 ? '' : 'es'}`
-              : `${graph.nodes.length.toLocaleString()} nodes`}
+          <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+            {layouting ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-sky-600 dark:border-slate-500 dark:border-t-sky-400"
+                />
+                Laying out…
+              </>
+            ) : query.trim() ? (
+              `${matches.size.toLocaleString()} match${matches.size === 1 ? '' : 'es'}`
+            ) : (
+              `${graph.nodes.length.toLocaleString()} nodes`
+            )}
           </p>
-          {graph.nodes.length > 0 ? (
+          {!layouting && graph.nodes.length > 0 ? (
             <ExportMenu
               nodes={displayNodes}
               apiTitle={model.info.title}
@@ -516,6 +566,22 @@ export default function DiagramView({
             className={secondaryButtonClass}
           >
             Clear filters
+          </button>
+        </div>
+      ) : null}
+
+      {layoutError ? (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
+        >
+          <span className="min-w-0 flex-1">{layoutError}</span>
+          <button
+            type="button"
+            onClick={() => setRetryToken((value) => value + 1)}
+            className={secondaryButtonClass}
+          >
+            Retry layout
           </button>
         </div>
       ) : null}
@@ -550,14 +616,24 @@ export default function DiagramView({
       <div ref={canvasRef} className="relative min-h-0 flex-1">
         {graph.nodes.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6 text-center">
-            <div>
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                No nodes to show
-              </p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Adjust the tag filter or focus selection to widen the graph.
-              </p>
-            </div>
+            {layouting ? (
+              <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-sky-600 dark:border-slate-700 dark:border-t-sky-400"
+                />
+                <p role="status">Laying out the diagram…</p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                  No nodes to show
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Adjust the tag filter or focus selection to widen the graph.
+                </p>
+              </div>
+            )}
           </div>
         ) : (
           <GraphCanvas
@@ -570,6 +646,21 @@ export default function DiagramView({
             onPaneClick={() => setSelectedNodeId(null)}
           />
         )}
+
+        {layouting && graph.nodes.length > 0 ? (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/60 backdrop-blur-sm dark:bg-slate-950/60">
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-sky-600 dark:border-slate-600 dark:border-t-sky-400"
+              />
+              Laying out the diagram…
+            </div>
+          </div>
+        ) : null}
 
         <Legend mode={mode} />
 

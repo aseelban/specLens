@@ -51,6 +51,27 @@ export type ParsedSpec =
       errors: ParseError[]
     }
 
+export type ParseProgressPhase =
+  'reading' | 'parsing' | 'version' | 'convert' | 'validate' | 'refs' | 'done'
+
+/** Progress emitted while a spec is parsed. `progress` is between 0 and 1. */
+export type ParseProgress = {
+  phase: ParseProgressPhase
+  progress: number
+  message: string
+}
+
+type ProgressReporter = ((progress: ParseProgress) => void) | undefined
+
+function reportProgress(
+  onProgress: ProgressReporter,
+  phase: ParseProgressPhase,
+  progress: number,
+  message: string,
+): void {
+  onProgress?.({ phase, progress, message })
+}
+
 type UnknownObject = Record<string, unknown>
 
 type ConvertFn = (
@@ -432,8 +453,16 @@ async function convertSwagger2(
 
 async function validateDocument(
   doc: UnknownObject,
+  onProgress?: ProgressReporter,
 ): Promise<{ ok: true } | { ok: false; errors: ParseError[] }> {
   const errors: ParseError[] = []
+
+  reportProgress(
+    onProgress,
+    'validate',
+    0.62,
+    'Checking the OpenAPI structure…',
+  )
 
   try {
     const result = await validateOpenApi(doc)
@@ -457,6 +486,7 @@ async function validateDocument(
   // Explicitly resolve every internal reference. The parser leaves `$ref`
   // nodes in place (it does not inline them), which keeps circular references
   // safe: they are reported as errors if broken and otherwise left untouched.
+  reportProgress(onProgress, 'refs', 0.76, 'Resolving internal references…')
   try {
     const resolved = await dereference(doc)
     if (Array.isArray(resolved.errors)) {
@@ -489,7 +519,12 @@ async function validateDocument(
  * - Any `$ref` pointing outside the document (a file path or URL) is reported
  *   as a clear, unsupported-feature error rather than fetched.
  */
-export async function parseSpec(rawText: string): Promise<ParsedSpec> {
+export async function parseSpec(
+  rawText: string,
+  onProgress?: (progress: ParseProgress) => void,
+): Promise<ParsedSpec> {
+  reportProgress(onProgress, 'reading', 0.02, 'Reading the document…')
+
   if (typeof rawText !== 'string' || rawText.trim().length === 0) {
     return fail([
       {
@@ -501,8 +536,15 @@ export async function parseSpec(rawText: string): Promise<ParsedSpec> {
   }
 
   const format = detectFormat(rawText)
+  reportProgress(
+    onProgress,
+    'parsing',
+    0.08,
+    `Parsing ${format.toUpperCase()}…`,
+  )
   const parsed = parseDocument(rawText, format)
   if (!parsed.ok) return fail([parsed.error])
+  reportProgress(onProgress, 'parsing', 0.2, `${format.toUpperCase()} parsed.`)
 
   if (!isObject(parsed.value)) {
     return fail([
@@ -524,6 +566,12 @@ export async function parseSpec(rawText: string): Promise<ParsedSpec> {
 
   const detected = detectVersion(source)
   if (!detected.ok) return fail([detected.error])
+  reportProgress(
+    onProgress,
+    'version',
+    0.32,
+    `Detected ${detected.source === '2.0' ? 'Swagger' : 'OpenAPI'} ${detected.source}.`,
+  )
 
   let doc: UnknownObject
   let normalizedVersion: OpenApiVersion
@@ -532,10 +580,17 @@ export async function parseSpec(rawText: string): Promise<ParsedSpec> {
     const sourceErrors = validateRequiredFields(source, detected.source)
     if (sourceErrors.length > 0) return fail(sourceErrors)
 
+    reportProgress(
+      onProgress,
+      'convert',
+      0.4,
+      'Converting Swagger 2.0 to OpenAPI 3.0…',
+    )
     const converted = await convertSwagger2(source)
     if (!converted.ok) return fail([converted.error])
     doc = converted.doc
     normalizedVersion = '3.0'
+    reportProgress(onProgress, 'convert', 0.55, 'Conversion complete.')
   } else {
     doc = source
     normalizedVersion = detected.target
@@ -551,8 +606,10 @@ export async function parseSpec(rawText: string): Promise<ParsedSpec> {
     return fail(externalAfter.map(externalRefError))
   }
 
-  const validation = await validateDocument(doc)
+  const validation = await validateDocument(doc, onProgress)
   if (!validation.ok) return fail(validation.errors)
+
+  reportProgress(onProgress, 'done', 1, 'Spec parsed and validated.')
 
   return {
     ok: true,

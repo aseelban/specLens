@@ -31,6 +31,22 @@ describe('parseSpec', () => {
     expect(result.spec.info?.title).toBe('Swagger Petstore')
   })
 
+  it('reports progress while parsing', async () => {
+    const events: Array<{ progress: number; message: string }> = []
+    const result = await parseSpec(petstore3, (event) => events.push(event))
+
+    expect(result.ok).toBe(true)
+    expect(events.length).toBeGreaterThan(3)
+    expect(
+      events.some(
+        (event) =>
+          event.message.includes('Validating') ||
+          event.message.includes('Checking'),
+      ),
+    ).toBe(true)
+    expect(events.at(-1)?.progress).toBe(1)
+  })
+
   it('parses the bundled Petstore example', async () => {
     const result = await parseSpec(petstoreExample)
 
