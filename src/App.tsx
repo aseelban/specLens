@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAiSettings } from './ai/useAiSettings.ts'
 import { Explorer } from './ui/Explorer.tsx'
 import { InputScreen } from './ui/InputScreen.tsx'
 import { useSpecWorker } from './ui/useSpecWorker.ts'
@@ -19,6 +20,11 @@ export default function App() {
   const [dark, setDark] = useState(initialDarkMode)
   const { load, reset, status, progress, model, error, layoutDiagram } =
     useSpecWorker()
+  const {
+    settings: aiSettings,
+    saveSettings: saveAiSettings,
+    clearKey: clearAiKey,
+  } = useAiSettings()
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -40,6 +46,9 @@ export default function App() {
         model={model}
         dark={dark}
         layoutDiagram={layoutDiagram}
+        aiSettings={aiSettings}
+        onSaveAiSettings={saveAiSettings}
+        onClearAiKey={clearAiKey}
         onToggleDark={() => setDark((value) => !value)}
         onLoadDifferentSpec={loadDifferentSpec}
       />

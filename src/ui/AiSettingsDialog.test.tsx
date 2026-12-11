@@ -1,0 +1,83 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { DEFAULT_AI_SETTINGS } from '../ai/settings.ts'
+import { AiSettingsDialog } from './AiSettingsDialog.tsx'
+
+function renderDialog() {
+  const onClose = vi.fn()
+  const onSave = vi.fn()
+  const onClearKey = vi.fn()
+
+  render(
+    <AiSettingsDialog
+      open
+      settings={DEFAULT_AI_SETTINGS}
+      onClose={onClose}
+      onSave={onSave}
+      onClearKey={onClearKey}
+    />,
+  )
+
+  return { onClose, onSave, onClearKey }
+}
+
+describe('AiSettingsDialog', () => {
+  it('shows the privacy notice and all providers', () => {
+    renderDialog()
+
+    expect(
+      screen.getByText(
+        /Your key and spec go directly from your browser to the provider you choose\. Nothing passes through our servers\./,
+      ),
+    ).toBeInTheDocument()
+
+    const provider = screen.getByLabelText('Provider') as HTMLSelectElement
+    const values = Array.from(provider.options).map((option) => option.value)
+
+    expect(values).toEqual([
+      'anthropic',
+      'openai',
+      'google',
+      'openrouter',
+      'custom',
+    ])
+  })
+
+  it('validates a missing key and saves the remember choice', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderDialog()
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/API key/i)
+
+    await user.type(screen.getByLabelText('API key'), 'sk-test')
+    await user.click(
+      screen.getByRole('checkbox', { name: /remember on this device/i }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSave).toHaveBeenCalledWith({
+      providerId: 'anthropic',
+      apiKey: 'sk-test',
+      model: 'claude-sonnet-4-6',
+      baseUrl: '',
+      remember: true,
+    })
+  })
+
+  it('reveals the custom base URL and clears keys', async () => {
+    const user = userEvent.setup()
+    const { onClearKey } = renderDialog()
+
+    await user.selectOptions(screen.getByLabelText('Provider'), 'custom')
+    expect(screen.getByLabelText('Custom base URL')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('API key'), 'secret')
+    await user.click(screen.getByRole('button', { name: 'Clear key' }))
+
+    expect(onClearKey).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('API key')).toHaveValue('')
+  })
+})

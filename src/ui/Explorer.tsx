@@ -20,6 +20,8 @@ import type {
   ApiParameter,
   ApiResponse,
 } from '../core/model.ts'
+import type { AiSettings } from '../ai/settings.ts'
+import { AiSettingsDialog } from './AiSettingsDialog.tsx'
 import { EndpointCode } from './EndpointCode.tsx'
 import { MethodBadge } from './MethodBadge.tsx'
 import { SchemaTree } from './SchemaTree.tsx'
@@ -36,6 +38,9 @@ type ExplorerProps = {
    * tests), DiagramView computes the layout locally with the same pure code.
    */
   layoutDiagram?: (options: DiagramGraphOptions) => Promise<DiagramGraphResult>
+  aiSettings?: AiSettings
+  onSaveAiSettings?: (settings: AiSettings) => void
+  onClearAiKey?: () => void
 }
 
 type View = 'details' | 'diagram'
@@ -662,7 +667,11 @@ export function Explorer({
   dark,
   onToggleDark,
   layoutDiagram,
+  aiSettings,
+  onSaveAiSettings,
+  onClearAiKey,
 }: ExplorerProps) {
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(
     model.endpoints[0]?.id ?? null,
@@ -773,6 +782,46 @@ export function Explorer({
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {aiSettings && onSaveAiSettings && onClearAiKey ? (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="AI settings"
+              title="AI settings"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                className="h-4 w-4"
+              >
+                <path d="M4 7h16M4 12h16M4 17h16" />
+                <circle cx="8" cy="7" r="2" fill="currentColor" stroke="none" />
+                <circle
+                  cx="16"
+                  cy="12"
+                  r="2"
+                  fill="currentColor"
+                  stroke="none"
+                />
+                <circle
+                  cx="10"
+                  cy="17"
+                  r="2"
+                  fill="currentColor"
+                  stroke="none"
+                />
+              </svg>
+              <span className="hidden text-xs font-medium sm:inline">
+                AI settings
+              </span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={onToggleDark}
@@ -947,6 +996,19 @@ export function Explorer({
           </div>
         </main>
       </div>
+
+      {aiSettings && onSaveAiSettings && onClearAiKey ? (
+        <AiSettingsDialog
+          open={settingsOpen}
+          settings={aiSettings}
+          onClose={() => setSettingsOpen(false)}
+          onSave={(next) => {
+            onSaveAiSettings(next)
+            setSettingsOpen(false)
+          }}
+          onClearKey={onClearAiKey}
+        />
+      ) : null}
     </div>
   )
 }
