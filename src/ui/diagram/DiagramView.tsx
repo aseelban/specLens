@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { NodeMouseHandler } from '@xyflow/react'
 import {
   buildDiagramGraph,
@@ -16,6 +17,8 @@ import {
 } from '../../core/graph.ts'
 import type { ApiModel, HttpMethod } from '../../core/model.ts'
 import { HTTP_METHODS, methodAccent } from '../methodStyles.ts'
+import { modelCacheKey } from '../modelKey.ts'
+import { usePersistedState } from '../usePersistedState.ts'
 import { ExportMenu } from './ExportMenu.tsx'
 import { GraphCanvas } from './GraphCanvas.tsx'
 
@@ -33,13 +36,6 @@ const EMPTY_GRAPH: DiagramGraphResult = {
   nodes: [],
   edges: [],
   truncated: false,
-}
-
-type LayoutState = {
-  /** Layout request key that produced this result. */
-  key: string | null
-  graph: DiagramGraphResult
-  error: string | null
 }
 
 const controlClass =
@@ -231,21 +227,32 @@ export default function DiagramView({
   layoutDiagram,
   onOpenEndpoint,
 }: DiagramViewProps) {
-  const [mode, setMode] = useState<DiagramMode>('schemas')
   const [query, setQuery] = useState('')
-  const [tag, setTag] = useState('all')
-  const [focusSchema, setFocusSchema] = useState<string | null>(null)
-  const [focusDepth, setFocusDepth] = useState(1)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const [layoutState, setLayoutState] = useState<LayoutState>({
-    key: null,
-    graph: EMPTY_GRAPH,
-    error: null,
-  })
   const [retryToken, setRetryToken] = useState(0)
   const searchId = useId()
   const canvasRef = useRef<HTMLDivElement>(null)
-  const layoutRequest = useRef(0)
+
+  const cacheKey = useMemo(() => modelCacheKey(model), [model])
+
+  // Filters live in the persisted query cache (scoped to this spec), so they
+  // survive switching to Details and back — and a reload.
+  const [mode, setMode] = usePersistedState<DiagramMode>(
+    ['ui', 'diagram', cacheKey, 'mode'],
+    'schemas',
+  )
+  const [tag, setTag] = usePersistedState<string>(
+    ['ui', 'diagram', cacheKey, 'tag'],
+    'all',
+  )
+  const [focusSchema, setFocusSchema] = usePersistedState<string | null>(
+    ['ui', 'diagram', cacheKey, 'focus'],
+    null,
+  )
+  const [focusDepth, setFocusDepth] = usePersistedState<number>(
+    ['ui', 'diagram', cacheKey, 'depth'],
+    1,
+  )
 
   const tagOptions = useTagOptions(model)
   const availableSchemas = useMemo(() => schemaNames(model), [model])
@@ -262,47 +269,49 @@ export default function DiagramView({
     [mode, tag, focusSchema, focusDepth],
   )
 
-  const layoutKey = `${retryToken}:${mode}:${tag}:${focusSchema ?? ''}:${focusDepth}`
-
   // Tests and non-worker callers use the same pure builder synchronously.
   const syncGraph = useMemo(
     () => (layoutDiagram ? null : buildDiagramGraph(model, graphOptions)),
     [layoutDiagram, model, graphOptions],
   )
 
-  const graph = syncGraph ?? layoutState.graph
-  const layouting = layoutDiagram !== undefined && layoutState.key !== layoutKey
-  const layoutError = layoutState.key === layoutKey ? layoutState.error : null
+  // Layouts are cached (and persisted) per spec + filters, so revisiting a
+  // view is instant and survives reloads. After a reload the worker has no
+  // cached model, so fall back to the same pure builder locally.
+  const layoutQuery = useQuery<DiagramGraphResult>({
+    queryKey: [
+      'diagram-graph',
+      cacheKey,
+      graphOptions.mode,
+      graphOptions.tag ?? '',
+      graphOptions.focus?.schema ?? '',
+      graphOptions.focus?.depth ?? 0,
+      retryToken,
+    ],
+    queryFn: async () => {
+      if (!layoutDiagram) return buildDiagramGraph(model, graphOptions)
+      try {
+        return await layoutDiagram(graphOptions)
+      } catch {
+        return buildDiagramGraph(model, graphOptions)
+      }
+    },
+    enabled: Boolean(layoutDiagram),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    placeholderData: keepPreviousData,
+  })
 
-  useEffect(() => {
-    if (!layoutDiagram) return
-
-    const requestId = layoutRequest.current + 1
-    layoutRequest.current = requestId
-    let cancelled = false
-
-    void layoutDiagram(graphOptions)
-      .then((result) => {
-        if (cancelled || requestId !== layoutRequest.current) return
-        setLayoutState({ key: layoutKey, graph: result, error: null })
-      })
-      .catch((cause: unknown) => {
-        if (cancelled || requestId !== layoutRequest.current) return
-        setLayoutState({
-          key: layoutKey,
-          graph: EMPTY_GRAPH,
-          error:
-            cause instanceof Error
-              ? cause.message
-              : 'The diagram could not be laid out.',
-        })
-      })
-
-    return () => {
-      cancelled = true
-    }
-    // `model` is included because the worker caches it for layout requests.
-  }, [layoutDiagram, graphOptions, layoutKey, model])
+  const graph = syncGraph ?? layoutQuery.data ?? EMPTY_GRAPH
+  const layouting =
+    layoutDiagram !== undefined &&
+    (layoutQuery.isPending || layoutQuery.isFetching)
+  const layoutError = layoutQuery.isError
+    ? layoutQuery.error instanceof Error
+      ? layoutQuery.error.message
+      : 'The diagram could not be laid out.'
+    : null
 
   const matches = useMemo(
     () => searchGraphNodes(graph.nodes, query),

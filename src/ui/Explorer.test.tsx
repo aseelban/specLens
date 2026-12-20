@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,6 +7,7 @@ import { buildModel } from '../core/buildModel.ts'
 import type { ApiModel } from '../core/model.ts'
 import { parseSpec } from '../core/parse.ts'
 import { Explorer } from './Explorer.tsx'
+import { createSpeclensQueryClient } from './queryClient.ts'
 
 async function loadModel(raw: string): Promise<ApiModel> {
   const result = await parseSpec(raw)
@@ -24,13 +26,15 @@ function renderExplorer(
   const onToggleDark = vi.fn()
 
   render(
-    <Explorer
-      model={model}
-      dark={false}
-      onLoadDifferentSpec={onLoadDifferentSpec}
-      onToggleDark={onToggleDark}
-      {...overrides}
-    />,
+    <QueryClientProvider client={createSpeclensQueryClient()}>
+      <Explorer
+        model={model}
+        dark={false}
+        onLoadDifferentSpec={onLoadDifferentSpec}
+        onToggleDark={onToggleDark}
+        {...overrides}
+      />
+    </QueryClientProvider>,
   )
 
   return { onLoadDifferentSpec, onToggleDark }

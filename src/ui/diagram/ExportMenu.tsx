@@ -11,6 +11,7 @@ import {
   checkPngCanvasSize,
   downloadExport,
   exportDiagram,
+  exportElement,
   ExportTooLargeError,
   type ExportBackground,
   type ExportFormat,
@@ -19,14 +20,16 @@ import {
 } from '../../export/exportDiagram.ts'
 
 type ExportMenuProps = {
-  /** Nodes currently rendered in the diagram. */
-  nodes: FlowNode[]
+  /** Nodes currently rendered in the diagram (React Flow mode). */
+  nodes?: FlowNode[]
   apiTitle: string
   apiVersion: string
   /** Used in the filename, e.g. `schema-graph`. */
   view: string
   /** Container that holds the React Flow canvas. */
-  containerRef: RefObject<HTMLDivElement>
+  containerRef?: RefObject<HTMLDivElement>
+  /** A rendered element to capture directly (e.g. a Mermaid diagram). */
+  elementRef?: RefObject<HTMLElement>
 }
 
 type Toast = {
@@ -60,6 +63,7 @@ export function ExportMenu({
   apiVersion,
   view,
   containerRef,
+  elementRef,
 }: ExportMenuProps) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<ExportFormat | null>(null)
@@ -130,20 +134,8 @@ export function ExportMenu({
     setTooLarge(null)
 
     try {
-      const element =
-        containerRef.current?.querySelector<HTMLElement>(
-          '.react-flow__viewport',
-        ) ?? null
-
-      if (!element) {
-        throw new Error(
-          'The diagram canvas is still loading. Wait for it to appear, then try again.',
-        )
-      }
-
-      const result = await exportDiagram(element, {
+      const shared = {
         format,
-        nodes,
         apiTitle,
         apiVersion,
         view,
@@ -151,7 +143,28 @@ export function ExportMenu({
         scale: scaleOverride ?? pngScale,
         background,
         pdfPageSize,
-      })
+      }
+
+      let result
+      if (elementRef?.current) {
+        result = await exportElement(elementRef.current, shared)
+      } else {
+        const element =
+          containerRef?.current?.querySelector<HTMLElement>(
+            '.react-flow__viewport',
+          ) ?? null
+
+        if (!element) {
+          throw new Error(
+            'The diagram canvas is still loading. Wait for it to appear, then try again.',
+          )
+        }
+        if (!nodes) {
+          throw new Error('There are no diagram nodes to export.')
+        }
+
+        result = await exportDiagram(element, { ...shared, nodes })
+      }
 
       await downloadExport(result)
       showToast('success', `${result.filename} downloaded.`)

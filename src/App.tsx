@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAiSettings } from './ai/useAiSettings.ts'
+import type { ApiModel } from './core/model.ts'
 import { Explorer } from './ui/Explorer.tsx'
 import { InputScreen } from './ui/InputScreen.tsx'
+import { API_MODEL_QUERY_KEY } from './ui/queryClient.ts'
 import { useSpecWorker } from './ui/useSpecWorker.ts'
 
 type LoadedSpec = {
@@ -18,17 +21,45 @@ function initialDarkMode(): boolean {
 export default function App() {
   const [source, setSource] = useState<LoadedSpec | null>(null)
   const [dark, setDark] = useState(initialDarkMode)
-  const { load, reset, status, progress, model, error, layoutDiagram } =
-    useSpecWorker()
+  const {
+    load,
+    reset,
+    status,
+    progress,
+    model: workerModel,
+    error,
+    layoutDiagram,
+  } = useSpecWorker()
   const {
     settings: aiSettings,
     saveSettings: saveAiSettings,
     clearKey: clearAiKey,
   } = useAiSettings()
 
+  const queryClient = useQueryClient()
+
+  // The parsed model lives in the (persisted) query cache, so reloading the
+  // page restores the previous spec instead of returning to the input screen.
+  // The queryFn only runs when there is nothing cached yet.
+  const { data: cachedModel } = useQuery<ApiModel | null>({
+    queryKey: API_MODEL_QUERY_KEY,
+    queryFn: async () => null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+  })
+
+  useEffect(() => {
+    if (workerModel) {
+      queryClient.setQueryData<ApiModel>(API_MODEL_QUERY_KEY, workerModel)
+    }
+  }, [queryClient, workerModel])
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
+
+  const model = workerModel ?? cachedModel ?? null
 
   function loadSpec(rawText: string, sourceName: string) {
     setSource({ rawText, sourceName })
@@ -38,6 +69,9 @@ export default function App() {
   function loadDifferentSpec() {
     reset()
     setSource(null)
+    // Forget the cached spec, layouts, AI answers, and UI state so the next
+    // spec starts clean (and is not restored on reload).
+    queryClient.clear()
   }
 
   if (model) {

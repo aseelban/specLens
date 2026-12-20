@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -5,6 +6,7 @@ import petstore from '../../../tests/fixtures/petstore-3.0.yaml?raw'
 import { buildModel } from '../../core/buildModel.ts'
 import type { ApiModel } from '../../core/model.ts'
 import { parseSpec } from '../../core/parse.ts'
+import { createSpeclensQueryClient } from '../queryClient.ts'
 import DiagramView from './DiagramView.tsx'
 
 vi.mock('./GraphCanvas.tsx', () => ({
@@ -36,16 +38,22 @@ async function loadModel(raw: string): Promise<ApiModel> {
 
 const model = await loadModel(petstore)
 
-describe('DiagramView', () => {
-  it('switches between the schema graph and endpoint map', async () => {
-    const user = userEvent.setup()
-    render(
+function renderDiagramView() {
+  return render(
+    <QueryClientProvider client={createSpeclensQueryClient()}>
       <DiagramView
         model={model}
         dark={false}
         onOpenEndpoint={() => undefined}
-      />,
-    )
+      />
+    </QueryClientProvider>,
+  )
+}
+
+describe('DiagramView', () => {
+  it('switches between the schema graph and endpoint map', async () => {
+    const user = userEvent.setup()
+    renderDiagramView()
 
     expect(screen.getByTestId('graph-counts')).toHaveTextContent(
       '3 nodes / 1 edges',
@@ -63,13 +71,7 @@ describe('DiagramView', () => {
 
   it('reports search matches and focuses on a schema', async () => {
     const user = userEvent.setup()
-    render(
-      <DiagramView
-        model={model}
-        dark={false}
-        onOpenEndpoint={() => undefined}
-      />,
-    )
+    renderDiagramView()
 
     const search = screen.getByRole('searchbox', {
       name: /search diagram nodes/i,
@@ -98,13 +100,7 @@ describe('DiagramView', () => {
 
   it('filters the endpoint map by tag', async () => {
     const user = userEvent.setup()
-    render(
-      <DiagramView
-        model={model}
-        dark={false}
-        onOpenEndpoint={() => undefined}
-      />,
-    )
+    renderDiagramView()
 
     await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
     await user.selectOptions(

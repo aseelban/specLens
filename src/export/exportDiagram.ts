@@ -663,6 +663,23 @@ async function renderPdf(
   // One diagram pixel maps to one PDF point at 1×.
   const contentWidth = raster.width / rasterScale
   const contentHeight = raster.height / rasterScale
+  return buildPdf(raster.dataUrl, contentWidth, contentHeight, options)
+}
+
+type PdfPageOptions = {
+  apiTitle: string
+  apiVersion: string
+  view: string
+  date: Date
+  pdfPageSize: PdfPageSize
+}
+
+async function buildPdf(
+  rasterDataUrl: string,
+  contentWidth: number,
+  contentHeight: number,
+  options: PdfPageOptions,
+): Promise<PdfRender> {
   const date = formatExportDate(options.date)
   const view = options.view.replace(/-/g, ' ')
 
@@ -699,7 +716,7 @@ async function renderPdf(
     const drawHeight = contentHeight * fit
 
     pdf.addImage(
-      raster.dataUrl,
+      rasterDataUrl,
       'PNG',
       margin + (availableWidth - drawWidth) / 2,
       margin + headerHeight,
@@ -752,7 +769,7 @@ async function renderPdf(
   })
 
   pdf.addImage(
-    raster.dataUrl,
+    rasterDataUrl,
     'PNG',
     scaledMargin,
     scaledMargin + scaledHeaderHeight,
@@ -834,6 +851,247 @@ export async function exportDiagram(
     blob: result.blob,
     width: result.width,
     height: result.height,
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Generic element export (e.g. a rendered Mermaid diagram)                   */
+/* -------------------------------------------------------------------------- */
+
+export type ElementExportOptions = {
+  format: ExportFormat
+  apiTitle: string
+  apiVersion?: string
+  view: string
+  date?: Date
+  scale?: PngScale
+  background?: ExportBackground
+  pdfPageSize?: PdfPageSize
+  padding?: number
+}
+
+/** Fit an arbitrary rendered element (not a React Flow graph) into a canvas. */
+export function computeElementLayout(
+  element: HTMLElement,
+  scale = 1,
+  padding = EXPORT_PADDING,
+): ExportLayout {
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new ExportValidationError('Export scale must be a positive number.')
+  }
+  if (!Number.isFinite(padding) || padding < 0) {
+    throw new ExportValidationError(
+      'Export padding must be a finite number of pixels.',
+    )
+  }
+
+  const rect = element.getBoundingClientRect()
+  let width = rect.width
+  let height = rect.height
+
+  if (!Number.isFinite(width) || width <= 0) {
+    width = element.scrollWidth || element.clientWidth
+  }
+  if (!Number.isFinite(height) || height <= 0) {
+    height = element.scrollHeight || element.clientHeight
+  }
+
+  if (
+    !Number.isFinite(width) ||
+    width <= 0 ||
+    !Number.isFinite(height) ||
+    height <= 0
+  ) {
+    throw new ExportValidationError(
+      'The diagram is not visible yet. Wait for it to render, then try again.',
+    )
+  }
+
+  const baseWidth = Math.ceil(width)
+  const baseHeight = Math.ceil(height)
+  const canvasWidth = Math.max(1, Math.round((baseWidth + padding * 2) * scale))
+  const canvasHeight = Math.max(
+    1,
+    Math.round((baseHeight + padding * 2) * scale),
+  )
+  const offset = padding * scale
+
+  return {
+    bounds: { x: 0, y: 0, width: baseWidth, height: baseHeight },
+    width: canvasWidth,
+    height: canvasHeight,
+    viewport: { x: offset, y: offset, zoom: scale },
+    transform: `translate(${offset}px, ${offset}px) scale(${scale})`,
+  }
+}
+
+function validateElementExportOptions(
+  options: ElementExportOptions,
+): Omit<ResolvedExportOptions, 'nodes'> {
+  if (!options || typeof options !== 'object') {
+    throw new ExportValidationError('Choose an export format first.')
+  }
+  if (!isFormat(options.format)) {
+    throw new ExportValidationError(
+      `Unsupported export format "${String(options.format)}". Choose PNG, SVG, or PDF.`,
+    )
+  }
+  if (typeof options.apiTitle !== 'string') {
+    throw new ExportValidationError('The API title must be a string.')
+  }
+  if (
+    options.apiVersion !== undefined &&
+    typeof options.apiVersion !== 'string'
+  ) {
+    throw new ExportValidationError('The API version must be a string.')
+  }
+  if (typeof options.view !== 'string' || options.view.trim() === '') {
+    throw new ExportValidationError('The diagram view name is required.')
+  }
+
+  const scale = options.scale ?? 1
+  if (!isPngScale(scale)) {
+    throw new ExportValidationError(
+      `Choose a PNG scale of 1×, 2×, or 4× (received ${String(scale)}).`,
+    )
+  }
+  const background = options.background ?? 'transparent'
+  if (!isBackground(background)) {
+    throw new ExportValidationError(
+      'Choose a PNG background of transparent, white, or dark.',
+    )
+  }
+  const pdfPageSize = options.pdfPageSize ?? 'fit'
+  if (!isPdfPageSize(pdfPageSize)) {
+    throw new ExportValidationError(
+      'Choose a PDF page size of fit or A4 landscape.',
+    )
+  }
+  const padding = options.padding ?? EXPORT_PADDING
+  if (!Number.isFinite(padding) || padding < 0) {
+    throw new ExportValidationError(
+      'Export padding must be a finite number of pixels.',
+    )
+  }
+  const date = options.date ?? new Date()
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    throw new ExportValidationError('The export date is not a valid date.')
+  }
+
+  return {
+    format: options.format,
+    apiTitle: options.apiTitle,
+    apiVersion: options.apiVersion ?? '',
+    view: options.view,
+    date,
+    scale,
+    background,
+    pdfPageSize,
+    padding,
+  }
+}
+
+/**
+ * Export a rendered element (such as a Mermaid SVG) using the same formats and
+ * limits as the diagram export. The element is captured at its natural size.
+ */
+export async function exportElement(
+  element: HTMLElement,
+  options: ElementExportOptions,
+): Promise<ExportResult> {
+  if (!element) {
+    throw new ExportValidationError(
+      'The diagram is not available yet. Wait for it to render, then try again.',
+    )
+  }
+
+  const resolved = validateElementExportOptions(options)
+  const filename = buildExportFilename({
+    apiTitle: resolved.apiTitle,
+    view: resolved.view,
+    format: resolved.format,
+    date: resolved.date,
+  })
+
+  if (resolved.format === 'png') {
+    const layout = computeElementLayout(
+      element,
+      resolved.scale,
+      resolved.padding,
+    )
+    const check = checkPngCanvasSize(layout.width, layout.height)
+    if (!check.ok) {
+      throw new ExportTooLargeError(layout.width, layout.height)
+    }
+
+    const { toPng } = await import('html-to-image')
+    const dataUrl = await toPng(element, {
+      width: layout.width,
+      height: layout.height,
+      pixelRatio: 1,
+      backgroundColor: backgroundFor(resolved.background),
+      style: captureStyle(layout),
+      filter: includeExportNode,
+      skipAutoScale: true,
+    })
+    return {
+      filename,
+      format: 'png',
+      dataUrl,
+      width: layout.width,
+      height: layout.height,
+    }
+  }
+
+  if (resolved.format === 'svg') {
+    const layout = computeElementLayout(element, 1, resolved.padding)
+    const { toSvg } = await import('html-to-image')
+    const dataUrl = await toSvg(element, {
+      width: layout.width,
+      height: layout.height,
+      style: captureStyle(layout),
+      filter: includeExportNode,
+      skipAutoScale: true,
+    })
+    return {
+      filename,
+      format: 'svg',
+      dataUrl,
+      width: layout.width,
+      height: layout.height,
+    }
+  }
+
+  const base = computeElementLayout(element, 1, resolved.padding)
+  const rasterScale = pdfRasterScale(base.width, base.height)
+  const rasterLayout = computeElementLayout(
+    element,
+    rasterScale,
+    resolved.padding,
+  )
+  const { toPng } = await import('html-to-image')
+  const dataUrl = await toPng(element, {
+    width: rasterLayout.width,
+    height: rasterLayout.height,
+    pixelRatio: 1,
+    backgroundColor: '#ffffff',
+    style: captureStyle(rasterLayout),
+    filter: includeExportNode,
+    skipAutoScale: true,
+  })
+
+  const pdf = await buildPdf(
+    dataUrl,
+    rasterLayout.width / rasterScale,
+    rasterLayout.height / rasterScale,
+    resolved,
+  )
+  return {
+    filename,
+    format: 'pdf',
+    blob: pdf.blob,
+    width: pdf.width,
+    height: pdf.height,
   }
 }
 

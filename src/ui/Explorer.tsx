@@ -21,7 +21,10 @@ import type {
   ApiResponse,
 } from '../core/model.ts'
 import type { AiSettings } from '../ai/settings.ts'
+import { AiPanel } from './AiPanel.tsx'
 import { AiSettingsDialog } from './AiSettingsDialog.tsx'
+import { modelCacheKey } from './modelKey.ts'
+import { usePersistedState } from './usePersistedState.ts'
 import { EndpointCode } from './EndpointCode.tsx'
 import { MethodBadge } from './MethodBadge.tsx'
 import { SchemaTree } from './SchemaTree.tsx'
@@ -43,7 +46,7 @@ type ExplorerProps = {
   onClearAiKey?: () => void
 }
 
-type View = 'details' | 'diagram'
+type View = 'details' | 'diagram' | 'ai'
 
 type SidebarGroup = {
   kind: 'group'
@@ -568,7 +571,10 @@ function EndpointDetailsContent({
   model: ApiModel
   endpoint: ApiEndpoint
 }) {
-  const [tab, setTab] = useState<'overview' | 'code'>('overview')
+  const [tab, setTab] = usePersistedState<'overview' | 'code'>(
+    ['ui', 'endpoint-tab', endpoint.id],
+    'overview',
+  )
   const title =
     endpoint.summary ??
     endpoint.operationId ??
@@ -673,11 +679,30 @@ export function Explorer({
 }: ExplorerProps) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    model.endpoints[0]?.id ?? null,
-  )
-  const [view, setView] = useState<View>('details')
   const tabId = useId()
+
+  // View + selection come from the persisted query cache, so switching tabs
+  // or reloading keeps your place. The key is scoped to this spec.
+  const cacheKey = useMemo(() => modelCacheKey(model), [model])
+  const [uiState, setUiState] = usePersistedState<{
+    view: View
+    selectedId: string | null
+  }>(['ui', 'explorer', cacheKey], () => ({
+    view: 'details',
+    selectedId: model.endpoints[0]?.id ?? null,
+  }))
+  const view = uiState.view
+  const selectedId = uiState.selectedId
+
+  const setView = useCallback(
+    (next: View) => setUiState((previous) => ({ ...previous, view: next })),
+    [setUiState],
+  )
+  const setSelectedId = useCallback(
+    (next: string | null) =>
+      setUiState((previous) => ({ ...previous, selectedId: next })),
+    [setUiState],
+  )
 
   const rows = useMemo(() => buildSidebarRows(model, query), [model, query])
   const endpointCount = useMemo(() => countEndpointRows(rows), [rows])
@@ -701,11 +726,14 @@ export function Explorer({
     }
   }, [safeActiveIndex])
 
-  const selectEndpoint = useCallback((id: string, index: number) => {
-    setSelectedId(id)
-    setActiveIndex(index)
-    setView('details')
-  }, [])
+  const selectEndpoint = useCallback(
+    (id: string, index: number) => {
+      setSelectedId(id)
+      setActiveIndex(index)
+      setView('details')
+    },
+    [setSelectedId, setView],
+  )
 
   const openEndpointFromDiagram = useCallback(
     (id: string) => {
@@ -716,7 +744,7 @@ export function Explorer({
       )
       if (index >= 0) setActiveIndex(index)
     },
-    [rows],
+    [rows, setSelectedId, setView],
   )
 
   function selectActiveRow() {
@@ -954,6 +982,23 @@ export function Explorer({
               >
                 Diagram
               </button>
+              {aiSettings ? (
+                <button
+                  type="button"
+                  role="tab"
+                  id={`${tabId}-ai`}
+                  aria-selected={view === 'ai'}
+                  aria-controls={`${tabId}-panel`}
+                  onClick={() => setView('ai')}
+                  className={`rounded-md px-3 py-1 text-xs font-medium ${
+                    view === 'ai'
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  AI
+                </button>
+              ) : null}
             </div>
             {selectedEndpoint ? (
               <p className="ml-auto min-w-0 truncate text-xs text-slate-500 dark:text-slate-400">
@@ -966,13 +1011,25 @@ export function Explorer({
             id={`${tabId}-panel`}
             role="tabpanel"
             aria-labelledby={
-              view === 'details' ? `${tabId}-details` : `${tabId}-diagram`
+              view === 'details'
+                ? `${tabId}-details`
+                : view === 'ai'
+                  ? `${tabId}-ai`
+                  : `${tabId}-diagram`
             }
             className={`min-h-0 flex-1 ${
-              view === 'details' ? 'overflow-auto' : 'overflow-hidden'
+              view === 'diagram' ? 'overflow-hidden' : 'overflow-auto'
             }`}
           >
-            {view === 'details' ? (
+            {view === 'ai' && aiSettings ? (
+              <AiPanel
+                model={model}
+                aiSettings={aiSettings}
+                endpoint={selectedEndpoint}
+                dark={dark}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            ) : view === 'details' ? (
               <EndpointDetails
                 model={model}
                 endpoint={rows.length === 0 ? undefined : selectedEndpoint}

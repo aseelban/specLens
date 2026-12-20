@@ -1,0 +1,522 @@
+import { useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { buildExplainApiMessages } from '../ai/features/explainApi.ts'
+import { buildExplainEndpointMessages } from '../ai/features/explainEndpoint.ts'
+import {
+  buildSuggestFlowsMessages,
+  flowsToMermaid,
+  parseFlowsResponse,
+  type FlowsResponse,
+  type MermaidKind,
+} from '../ai/features/suggestFlows.ts'
+import { estimateMessagesTokens } from '../ai/features/tokens.ts'
+import {
+  createAiProvider,
+  getProviderOption,
+  type AiMessage,
+} from '../ai/providers.ts'
+import type { AiSettings } from '../ai/settings.ts'
+import type { ApiEndpoint, ApiModel } from '../core/model.ts'
+import { ExportMenu } from './diagram/ExportMenu.tsx'
+import { MermaidDiagram } from './MermaidDiagram.tsx'
+import { modelCacheKey } from './modelKey.ts'
+import { hashString, usePersistedState } from './usePersistedState.ts'
+
+type CachedAiResult = {
+  output: string
+  flows?: FlowsResponse
+}
+
+type AiPanelProps = {
+  model: ApiModel
+  aiSettings: AiSettings
+  endpoint?: ApiEndpoint
+  dark?: boolean
+  onOpenSettings: () => void
+}
+
+type FeatureId = 'explain-api' | 'explain-endpoint' | 'suggest-flows'
+type Phase = 'idle' | 'confirm' | 'streaming' | 'done' | 'error'
+
+const FEATURES: Array<{ id: FeatureId; label: string; hint: string }> = [
+  {
+    id: 'explain-api',
+    label: 'Explain this API',
+    hint: 'A plain-language overview grouped by business feature.',
+  },
+  {
+    id: 'explain-endpoint',
+    label: 'Explain this endpoint',
+    hint: 'What it does, when to call it, and schema gotchas.',
+  },
+  {
+    id: 'suggest-flows',
+    label: 'Suggest user flows',
+    hint: 'Ordered user flows rendered as a Mermaid diagram.',
+  },
+]
+
+const primaryButtonClass =
+  'inline-flex items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white'
+
+const secondaryButtonClass =
+  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+
+const selectClass =
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 dark:focus:ring-sky-500/30'
+
+export function AiPanel({
+  model,
+  aiSettings,
+  endpoint,
+  dark,
+  onOpenSettings,
+}: AiPanelProps) {
+  const queryClient = useQueryClient()
+  const cacheKey = useMemo(() => modelCacheKey(model), [model])
+
+  // Feature + endpoint choice persist (per spec) across tab switches/reloads.
+  const [feature, setFeature] = usePersistedState<FeatureId>(
+    ['ui', 'ai', cacheKey, 'feature'],
+    'explain-api',
+  )
+  const [endpointId, setEndpointId] = usePersistedState<string>(
+    ['ui', 'ai', cacheKey, 'endpoint'],
+    () => endpoint?.id ?? model.endpoints[0]?.id ?? '',
+  )
+
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [output, setOutput] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [flows, setFlows] = useState<FlowsResponse | null>(null)
+  const [mermaidKind, setMermaidKind] = useState<MermaidKind>('flowchart')
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+
+  const abortRef = useRef<AbortController | null>(null)
+  const diagramRef = useRef<HTMLDivElement>(null)
+
+  const providerOption = getProviderOption(aiSettings.providerId)
+  const providerName = providerOption?.name ?? 'the selected provider'
+  const configured = Boolean(
+    providerOption &&
+    aiSettings.model.trim() &&
+    (!providerOption.requiresKey || aiSettings.apiKey.trim()) &&
+    (!providerOption.needsBaseUrl || aiSettings.baseUrl.trim()),
+  )
+
+  const selectedEndpoint =
+    model.endpoints.find((item) => item.id === endpointId) ??
+    endpoint ??
+    model.endpoints[0]
+
+  // The exact messages that would be sent right now. Completed answers are
+  // cached under a hash of these (+ provider/model), never under the API key.
+  const currentMessages = useMemo<AiMessage[] | null>(() => {
+    if (feature === 'explain-api') return buildExplainApiMessages(model)
+    if (feature === 'explain-endpoint') {
+      return selectedEndpoint
+        ? buildExplainEndpointMessages(model, selectedEndpoint)
+        : null
+    }
+    return buildSuggestFlowsMessages(model)
+  }, [feature, model, selectedEndpoint])
+
+  const promptHash = useMemo(
+    () => hashString(JSON.stringify(currentMessages ?? feature)),
+    [currentMessages, feature],
+  )
+  const resultKey = useMemo(
+    () => [
+      'ai-result',
+      promptHash,
+      aiSettings.providerId,
+      aiSettings.model,
+      aiSettings.providerId === 'custom' ? aiSettings.baseUrl : '',
+    ],
+    [promptHash, aiSettings.providerId, aiSettings.model, aiSettings.baseUrl],
+  )
+  const resultKeyJson = JSON.stringify(resultKey)
+
+  const { data: cachedResult } = useQuery<CachedAiResult | null>({
+    queryKey: resultKey,
+    queryFn: async () => null,
+    enabled: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+  })
+
+  const estimate = useMemo(
+    () => (currentMessages ? estimateMessagesTokens(currentMessages) : 0),
+    [currentMessages],
+  )
+
+  const showCached = Boolean(
+    phase === 'idle' && cachedResult && dismissedKey !== resultKeyJson,
+  )
+  const displayPhase: Phase = showCached ? 'done' : phase
+  const displayOutput =
+    phase === 'done' || phase === 'streaming'
+      ? output
+      : showCached
+        ? (cachedResult?.output ?? '')
+        : output
+  const displayFlows =
+    flows ?? (showCached ? (cachedResult?.flows ?? null) : null)
+
+  function reset() {
+    abortRef.current?.abort()
+    abortRef.current = null
+    setPhase('idle')
+    setOutput('')
+    setError(null)
+    setFlows(null)
+    setDismissedKey(resultKeyJson)
+  }
+
+  function chooseFeature(next: FeatureId) {
+    reset()
+    setFeature(next)
+  }
+
+  function prepare() {
+    setError(null)
+    setFlows(null)
+    setOutput('')
+    setDismissedKey(null)
+
+    if (feature === 'explain-endpoint' && !selectedEndpoint) {
+      setError('Choose an endpoint to explain.')
+      return
+    }
+    if (!currentMessages) {
+      setError('Choose an endpoint to explain.')
+      return
+    }
+
+    setPhase('confirm')
+  }
+
+  async function send() {
+    if (!currentMessages || !configured) return
+    const messagesToSend = currentMessages
+
+    let provider
+    try {
+      provider = createAiProvider({
+        providerId: aiSettings.providerId,
+        apiKey: aiSettings.apiKey,
+        model: aiSettings.model,
+        baseUrl: aiSettings.baseUrl,
+      })
+    } catch (cause) {
+      setPhase('error')
+      setError(cause instanceof Error ? cause.message : 'Invalid AI settings.')
+      return
+    }
+
+    const controller = new AbortController()
+    abortRef.current = controller
+    setPhase('streaming')
+    setOutput('')
+    setError(null)
+    setFlows(null)
+
+    let text = ''
+    try {
+      for await (const chunk of provider.complete(messagesToSend, {
+        signal: controller.signal,
+        maxTokens: 2048,
+      })) {
+        text += chunk
+        setOutput(text)
+      }
+
+      let parsedFlows: FlowsResponse | undefined
+      if (feature === 'suggest-flows') {
+        parsedFlows = parseFlowsResponse(text)
+        setFlows(parsedFlows)
+      }
+
+      // Cache the completed answer so tab switches and reloads restore it
+      // without spending another request.
+      queryClient.setQueryData<CachedAiResult>(resultKey, {
+        output: text,
+        ...(parsedFlows ? { flows: parsedFlows } : {}),
+      })
+      setPhase('done')
+    } catch (cause) {
+      if (controller.signal.aborted) {
+        setPhase('idle')
+        setError('Request cancelled.')
+      } else {
+        setPhase('error')
+        setError(cause instanceof Error ? cause.message : 'The request failed.')
+      }
+    } finally {
+      abortRef.current = null
+    }
+  }
+
+  function cancel() {
+    abortRef.current?.abort()
+  }
+
+  const mermaidCode = displayFlows
+    ? flowsToMermaid(displayFlows, mermaidKind)
+    : ''
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 md:px-8">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+          AI assistant
+        </h2>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          Spec content (a compact summary, not the raw file) is sent to{' '}
+          {providerName}. Your key goes directly from your browser to the
+          provider.
+        </p>
+      </div>
+
+      {!configured ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <p className="font-medium">AI is not configured yet.</p>
+          <p className="mt-1 text-xs">
+            Choose a provider and add your API key to use these features.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className={`${secondaryButtonClass} mt-3`}
+          >
+            Open AI settings
+          </button>
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+        <div
+          role="group"
+          aria-label="AI feature"
+          className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+        >
+          {FEATURES.map((item) => {
+            const selected = feature === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => chooseFeature(item.id)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                  selected
+                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {FEATURES.find((item) => item.id === feature)?.hint}
+        </p>
+
+        {feature === 'explain-endpoint' ? (
+          <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Endpoint
+            <select
+              value={endpointId}
+              onChange={(event) => {
+                reset()
+                setEndpointId(event.target.value)
+              }}
+              className={`${selectClass} font-mono normal-case tracking-normal`}
+            >
+              {model.endpoints.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.method.toUpperCase()} {item.path}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        {displayPhase === 'idle' || displayPhase === 'error' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={prepare}
+              disabled={!configured}
+              className={primaryButtonClass}
+            >
+              {phase === 'error' ? 'Try again' : 'Generate'}
+            </button>
+            {error ? (
+              <p
+                role="alert"
+                className="text-xs text-rose-700 dark:text-rose-300"
+              >
+                {error}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {phase === 'confirm' ? (
+          <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-3 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
+            <p className="font-semibold">
+              Estimated input: ~{estimate.toLocaleString()} tokens
+            </p>
+            <p className="mt-1">
+              Provider: {providerName} · Model:{' '}
+              <code className="font-mono">{aiSettings.model}</code>
+            </p>
+            <p className="mt-1">
+              A compact summary of your spec will be sent to {providerName}.
+              Nothing passes through our servers.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void send()}
+                className={primaryButtonClass}
+              >
+                Send to provider
+              </button>
+              <button
+                type="button"
+                onClick={reset}
+                className={secondaryButtonClass}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {phase === 'streaming' ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p
+                role="status"
+                className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-sky-600 dark:border-slate-500 dark:border-t-sky-400"
+                />
+                Streaming response…
+              </p>
+              <button
+                type="button"
+                onClick={cancel}
+                className={secondaryButtonClass}
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
+              {output || '…'}
+            </div>
+          </div>
+        ) : null}
+
+        {displayPhase === 'done' ? (
+          <div className="flex flex-col gap-3">
+            {feature === 'suggest-flows' && displayFlows ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Diagram type"
+                    className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+                  >
+                    {(['flowchart', 'sequence'] as const).map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        aria-pressed={mermaidKind === kind}
+                        onClick={() => setMermaidKind(kind)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                          mermaidKind === kind
+                            ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                        }`}
+                      >
+                        {kind === 'flowchart' ? 'Flowchart' : 'Sequence'}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ml-auto">
+                    <ExportMenu
+                      elementRef={diagramRef}
+                      apiTitle={model.info.title}
+                      apiVersion={model.info.version}
+                      view="user-flows"
+                    />
+                  </div>
+                </div>
+
+                <MermaidDiagram
+                  code={mermaidCode}
+                  dark={dark}
+                  containerRef={diagramRef}
+                />
+
+                <ol className="flex flex-col gap-2">
+                  {displayFlows.flows.map((flow) => (
+                    <li
+                      key={flow.name}
+                      className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
+                    >
+                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                        {flow.name}
+                      </p>
+                      {flow.description ? (
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {flow.description}
+                        </p>
+                      ) : null}
+                      <ol className="mt-1.5 flex flex-col gap-1">
+                        {flow.steps.map((step, index) => (
+                          <li
+                            key={`${step.endpoint}-${index}`}
+                            className="text-xs text-slate-600 dark:text-slate-300"
+                          >
+                            <span className="font-medium">{index + 1}.</span>{' '}
+                            {step.title}{' '}
+                            <code className="font-mono text-[0.6875rem] text-sky-700 dark:text-sky-300">
+                              {step.endpoint}
+                            </code>
+                          </li>
+                        ))}
+                      </ol>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <div className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
+                {displayOutput}
+              </div>
+            )}
+
+            <div>
+              <button
+                type="button"
+                onClick={reset}
+                className={secondaryButtonClass}
+              >
+                New request
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}
