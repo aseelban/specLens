@@ -6,6 +6,8 @@
  * in headers only and are never included in URLs or logs.
  */
 
+import { MODELS_BY_PROVIDER, type AiModelInfo } from './models.ts'
+
 export type AiProviderId =
   'anthropic' | 'openai' | 'google' | 'openrouter' | 'custom'
 
@@ -64,7 +66,8 @@ export type AiProviderOption = {
   id: AiProviderId
   name: string
   defaultModel: string
-  models: readonly string[]
+  /** Catalog entries (id + pricing) shown in the model dropdown. */
+  models: readonly AiModelInfo[]
   requiresKey: boolean
   needsBaseUrl?: boolean
   keyPlaceholder: string
@@ -76,7 +79,7 @@ export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
     id: 'anthropic',
     name: 'Anthropic',
     defaultModel: 'claude-sonnet-4-6',
-    models: ['claude-sonnet-4-6', 'claude-opus-4-8', 'claude-haiku-4-5'],
+    models: MODELS_BY_PROVIDER.anthropic,
     requiresKey: true,
     keyPlaceholder: 'sk-ant-…',
   },
@@ -84,7 +87,7 @@ export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
     id: 'openai',
     name: 'OpenAI',
     defaultModel: 'gpt-4.1-mini',
-    models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o', 'o4-mini'],
+    models: MODELS_BY_PROVIDER.openai,
     requiresKey: true,
     keyPlaceholder: 'sk-…',
   },
@@ -92,7 +95,7 @@ export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
     id: 'google',
     name: 'Google Gemini',
     defaultModel: 'gemini-2.5-flash',
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+    models: MODELS_BY_PROVIDER.google,
     requiresKey: true,
     keyPlaceholder: 'AIza…',
   },
@@ -100,11 +103,7 @@ export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
     id: 'openrouter',
     name: 'OpenRouter',
     defaultModel: 'openai/gpt-4.1-mini',
-    models: [
-      'openai/gpt-4.1-mini',
-      'anthropic/claude-sonnet-4',
-      'google/gemini-2.5-flash',
-    ],
+    models: MODELS_BY_PROVIDER.openrouter,
     requiresKey: true,
     keyPlaceholder: 'sk-or-…',
   },
@@ -112,7 +111,7 @@ export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
     id: 'custom',
     name: 'Custom OpenAI-compatible URL',
     defaultModel: 'llama3.2',
-    models: ['llama3.2', 'qwen2.5-coder', 'mistral'],
+    models: MODELS_BY_PROVIDER.custom,
     requiresKey: false,
     needsBaseUrl: true,
     keyPlaceholder: 'Optional for local servers',

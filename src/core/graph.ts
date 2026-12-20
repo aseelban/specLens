@@ -57,8 +57,15 @@ export type SchemaNodeData = {
   name: string
   schemaKind: SchemaKind
   description?: string
+  /** First fields shown in the collapsed card. */
   properties: SchemaPreviewProperty[]
+  /** Remaining fields, revealed when the card is expanded. */
+  hiddenProperties: SchemaPreviewProperty[]
   moreCount: number
+  /** Set by the UI while the card is expanded. */
+  expanded?: boolean
+  /** Set by the UI; toggles the expanded state. */
+  onToggleExpand?: () => void
 } & Record<string, unknown>
 
 export type EndpointNodeData = {
@@ -269,7 +276,7 @@ export function getSchemaReferences(schema: Schema): SchemaReference[] {
 export function schemaNodeHeight(propertyCount: number): number {
   return Math.max(
     SCHEMA_NODE_HEIGHT,
-    58 + Math.min(propertyCount, 12) * SCHEMA_PREVIEW_ROW_HEIGHT,
+    58 + Math.min(propertyCount, 40) * SCHEMA_PREVIEW_ROW_HEIGHT,
   )
 }
 
@@ -277,12 +284,15 @@ function createSchemaNode(
   schema: Schema,
   maxProperties: number,
 ): SchemaGraphNode {
-  const properties = (schema.properties ?? []).slice(0, maxProperties)
-  const preview: SchemaPreviewProperty[] = properties.map((property) => ({
-    name: property.name,
-    type: schemaTypeLabel(property),
-    required: property.required,
-  }))
+  const allPreview: SchemaPreviewProperty[] = (schema.properties ?? []).map(
+    (property) => ({
+      name: property.name,
+      type: schemaTypeLabel(property),
+      required: property.required,
+    }),
+  )
+  const preview = allPreview.slice(0, maxProperties)
+  const hiddenProperties = allPreview.slice(maxProperties)
 
   return {
     id: schemaNodeId(schema.name),
@@ -297,7 +307,8 @@ function createSchemaNode(
       schemaKind: schema.kind,
       description: schema.description,
       properties: preview,
-      moreCount: Math.max(0, (schema.properties?.length ?? 0) - preview.length),
+      hiddenProperties,
+      moreCount: hiddenProperties.length,
     },
   }
 }

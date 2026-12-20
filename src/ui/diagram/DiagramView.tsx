@@ -10,6 +10,7 @@ import {
 import {
   getConnectedNodeIds,
   schemaNames,
+  schemaNodeHeight,
   searchGraphNodes,
   type EndpointNodeData,
   type SchemaNodeData,
@@ -253,6 +254,22 @@ export default function DiagramView({
     ['ui', 'diagram', cacheKey, 'depth'],
     1,
   )
+  const [expandedSchemaIds, setExpandedSchemaIds] = usePersistedState<string[]>(
+    ['ui', 'diagram', cacheKey, 'expanded-schemas'],
+    [],
+  )
+  const expandedSchemaSet = useMemo(
+    () => new Set(expandedSchemaIds),
+    [expandedSchemaIds],
+  )
+
+  function toggleSchemaExpanded(nodeId: string) {
+    setExpandedSchemaIds((previous) =>
+      previous.includes(nodeId)
+        ? previous.filter((id) => id !== nodeId)
+        : [...previous, nodeId],
+    )
+  }
 
   const tagOptions = useTagOptions(model)
   const availableSchemas = useMemo(() => schemaNames(model), [model])
@@ -280,7 +297,8 @@ export default function DiagramView({
   // cached model, so fall back to the same pure builder locally.
   const layoutQuery = useQuery<DiagramGraphResult>({
     queryKey: [
-      'diagram-graph',
+      // v2: schema nodes now carry hiddenProperties for expansion.
+      'diagram-graph-v2',
       cacheKey,
       graphOptions.mode,
       graphOptions.tag ?? '',
@@ -334,6 +352,33 @@ export default function DiagramView({
     () =>
       graph.nodes.map((node) => {
         const dim = highlighted ? !highlighted.has(node.id) : false
+
+        // Expanded schema cards reveal every field and grow taller; the
+        // surrounding layout positions stay as computed for collapsed cards.
+        if (node.type === 'schema') {
+          const data = node.data as SchemaNodeData
+          const expanded = expandedSchemaSet.has(node.id)
+          const totalProperties =
+            data.properties.length +
+            (data.hiddenProperties?.length ?? data.moreCount ?? 0)
+
+          return {
+            ...node,
+            selected: node.id === selectedNodeId,
+            height: expanded ? schemaNodeHeight(totalProperties) : node.height,
+            data: {
+              ...data,
+              expanded,
+              onToggleExpand: () => toggleSchemaExpanded(node.id),
+            },
+            style: {
+              ...node.style,
+              opacity: dim ? 0.2 : 1,
+              transition: 'opacity 150ms ease',
+            },
+          }
+        }
+
         return {
           ...node,
           selected: node.id === selectedNodeId,
@@ -344,7 +389,9 @@ export default function DiagramView({
           },
         }
       }),
-    [graph.nodes, highlighted, selectedNodeId],
+    // toggleSchemaExpanded reads the latest persisted ids via the setter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [graph.nodes, highlighted, selectedNodeId, expandedSchemaSet],
   )
 
   const displayEdges = useMemo(

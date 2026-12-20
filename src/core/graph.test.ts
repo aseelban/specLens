@@ -11,6 +11,7 @@ import {
   getConnectedNodeIds,
   getSchemaReferences,
   layoutGraph,
+  schemaNodeHeight,
   schemaTypeLabel,
   searchGraphNodes,
 } from './graph.ts'
@@ -227,6 +228,24 @@ describe('buildSchemaGraph', () => {
 
     expect(pet?.data.properties).toHaveLength(1)
     expect(pet?.data.moreCount).toBe(3)
+  })
+
+  it('carries the hidden properties so the card can expand', () => {
+    const graph = buildSchemaGraph(petstore, { maxProperties: 1 })
+    const pet = graph.nodes.find((node) => node.data.name === 'Pet')
+
+    expect(pet?.data.hiddenProperties.map((property) => property.name)).toEqual(
+      ['name', 'tag', 'status'],
+    )
+    expect(pet?.data.hiddenProperties[2]).toMatchObject({
+      name: 'status',
+      required: false,
+    })
+  })
+
+  it('grows the card height for expanded schemas', () => {
+    expect(schemaNodeHeight(20)).toBeGreaterThan(schemaNodeHeight(5))
+    expect(schemaNodeHeight(20)).toBeGreaterThan(148)
   })
 
   it('limits the graph to a schema neighborhood', () => {

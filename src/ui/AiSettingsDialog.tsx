@@ -1,10 +1,26 @@
-import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
+import {
+  fetchOpenRouterModels,
+  getModelInfo,
+  modelDetailLine,
+  modelOptionLabel,
+  type AiModelInfo,
+} from '../ai/models.ts'
 import {
   AI_PROVIDER_OPTIONS,
   getProviderOption,
   type AiProviderId,
 } from '../ai/providers.ts'
 import { validateAiSettings, type AiSettings } from '../ai/settings.ts'
+
+const CUSTOM_MODEL_VALUE = '__custom__'
 
 type AiSettingsDialogProps = {
   open: boolean
@@ -51,11 +67,55 @@ function AiSettingsDialogContent({
   const providerIdField = useId()
   const apiKeyField = useId()
   const modelField = useId()
-  const modelListId = useId()
+  const customModelField = useId()
   const baseUrlField = useId()
   const rememberField = useId()
 
   const option = getProviderOption(providerId) ?? AI_PROVIDER_OPTIONS[0]!
+
+  // OpenRouter hosts hundreds of models; merge its live catalog (with live
+  // prices) over the static fallback list when available.
+  const [liveState, setLiveState] = useState<{
+    provider: AiProviderId
+    models: AiModelInfo[]
+    settled: boolean
+  } | null>(null)
+
+  useEffect(() => {
+    if (providerId !== 'openrouter') return
+
+    const controller = new AbortController()
+    fetchOpenRouterModels(controller.signal)
+      .then((models) => {
+        setLiveState({ provider: providerId, models, settled: true })
+      })
+      .catch(() => {
+        // Fall back to the static list silently.
+        setLiveState({ provider: providerId, models: [], settled: true })
+      })
+
+    return () => controller.abort()
+  }, [providerId])
+
+  const liveModels =
+    liveState?.provider === 'openrouter' && liveState.models.length > 0
+      ? liveState.models
+      : null
+  const loadingLiveModels =
+    providerId === 'openrouter' &&
+    !(liveState?.provider === 'openrouter' && liveState.settled)
+
+  const models = useMemo<readonly AiModelInfo[]>(() => {
+    if (providerId === 'openrouter' && liveModels) {
+      return liveModels
+    }
+    return option.models
+  }, [providerId, liveModels, option.models])
+
+  const selectedModelInfo =
+    models.find((candidate) => candidate.id === model) ??
+    getModelInfo(providerId, model)
+  const isCustomModel = !selectedModelInfo
 
   function save(event?: FormEvent) {
     event?.preventDefault()
@@ -188,27 +248,68 @@ function AiSettingsDialogContent({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={modelField} className={labelClass}>
-              Model
-            </label>
-            <input
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor={modelField} className={labelClass}>
+                Model
+              </label>
+              {providerId === 'openrouter' ? (
+                <span className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
+                  {loadingLiveModels
+                    ? 'Loading live catalog…'
+                    : liveModels
+                      ? `Live catalog · ${liveModels.length} models`
+                      : 'Popular models'}
+                </span>
+              ) : null}
+            </div>
+            <select
               id={modelField}
-              list={modelListId}
-              value={model}
+              value={isCustomModel ? CUSTOM_MODEL_VALUE : model}
               onChange={(event) => {
-                setModel(event.target.value)
                 setError(null)
+                if (event.target.value === CUSTOM_MODEL_VALUE) {
+                  setModel('')
+                } else {
+                  setModel(event.target.value)
+                }
               }}
-              placeholder={option.defaultModel}
-              autoComplete="off"
-              spellCheck={false}
-              className={`${fieldClass} font-mono`}
-            />
-            <datalist id={modelListId}>
-              {option.models.map((candidate) => (
-                <option key={candidate} value={candidate} />
+              className={fieldClass}
+            >
+              {model && !selectedModelInfo ? (
+                <option value={model}>{model} — current</option>
+              ) : null}
+              {models.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {modelOptionLabel(candidate)}
+                </option>
               ))}
-            </datalist>
+              <option value={CUSTOM_MODEL_VALUE}>Custom model…</option>
+            </select>
+
+            {isCustomModel ? (
+              <input
+                id={customModelField}
+                type="text"
+                value={model}
+                onChange={(event) => {
+                  setModel(event.target.value)
+                  setError(null)
+                }}
+                placeholder={option.defaultModel}
+                aria-label="Custom model ID"
+                autoComplete="off"
+                spellCheck={false}
+                className={`${fieldClass} font-mono`}
+              />
+            ) : null}
+
+            <p className="text-[0.6875rem] leading-relaxed text-slate-500 dark:text-slate-400">
+              {selectedModelInfo
+                ? modelDetailLine(selectedModelInfo)
+                : providerId === 'custom'
+                  ? 'Pricing depends on your server.'
+                  : 'Custom model — pricing is set by the provider.'}
+            </p>
           </div>
 
           {option.needsBaseUrl ? (

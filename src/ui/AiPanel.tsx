@@ -10,6 +10,7 @@ import {
   type MermaidKind,
 } from '../ai/features/suggestFlows.ts'
 import { estimateMessagesTokens } from '../ai/features/tokens.ts'
+import { formatUsdPer1M, getModelInfo } from '../ai/models.ts'
 import {
   createAiProvider,
   getProviderOption,
@@ -163,6 +164,15 @@ export function AiPanel({
         : output
   const displayFlows =
     flows ?? (showCached ? (cachedResult?.flows ?? null) : null)
+
+  const selectedModelInfo = getModelInfo(
+    aiSettings.providerId,
+    aiSettings.model,
+  )
+  const estimatedInputCost =
+    selectedModelInfo?.inputUsdPer1M !== undefined
+      ? (estimate / 1_000_000) * selectedModelInfo.inputUsdPer1M
+      : null
 
   function reset() {
     abortRef.current?.abort()
@@ -374,6 +384,17 @@ export function AiPanel({
             <p className="mt-1">
               Provider: {providerName} · Model:{' '}
               <code className="font-mono">{aiSettings.model}</code>
+              {selectedModelInfo?.inputUsdPer1M !== undefined &&
+              estimatedInputCost !== null ? (
+                <>
+                  {' '}
+                  · Input {formatUsdPer1M(selectedModelInfo.inputUsdPer1M)}/1M
+                  tokens · est. input cost ~$
+                  {estimatedInputCost < 0.01
+                    ? estimatedInputCost.toFixed(4)
+                    : estimatedInputCost.toFixed(2)}
+                </>
+              ) : null}
             </p>
             <p className="mt-1">
               A compact summary of your spec will be sent to {providerName}.

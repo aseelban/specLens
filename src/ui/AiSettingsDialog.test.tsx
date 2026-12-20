@@ -67,6 +67,37 @@ describe('AiSettingsDialog', () => {
     })
   })
 
+  it('shows model prices in the dropdown and details for the selection', () => {
+    renderDialog()
+
+    const modelSelect = screen.getByLabelText('Model') as HTMLSelectElement
+    const labels = Array.from(modelSelect.options).map(
+      (option) => option.textContent ?? '',
+    )
+
+    // Anthropic default (Sonnet 4.6) is $3 in / $15 out per 1M tokens.
+    expect(labels.some((label) => label.includes('$3 in / $15 out'))).toBe(true)
+    expect(screen.getByText(/Input \$3 \/ 1M tokens/)).toBeInTheDocument()
+    expect(screen.getByText(/Output \$15 \/ 1M tokens/)).toBeInTheDocument()
+  })
+
+  it('reveals a text input when a custom model is chosen', async () => {
+    const user = userEvent.setup()
+    const { onSave } = renderDialog()
+
+    await user.selectOptions(screen.getByLabelText('Model'), '__custom__')
+    const customInput = screen.getByLabelText('Custom model ID')
+    expect(customInput).toBeInTheDocument()
+
+    await user.type(customInput, 'my-model-1')
+    await user.type(screen.getByLabelText('API key'), 'sk-test')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'my-model-1' }),
+    )
+  })
+
   it('reveals the custom base URL and clears keys', async () => {
     const user = userEvent.setup()
     const { onClearKey } = renderDialog()
