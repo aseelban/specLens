@@ -861,12 +861,18 @@ export function getConnectedNodeIds(
 }
 
 /** Search visible nodes by name, path, method, tag, or property name. */
+/**
+ * Search diagram nodes by the data displayed on them (names, paths,
+ * summaries, tags, and every schema property — including hidden ones).
+ * Mirrors the sidebar search: normalized (NFKC/lowercase) substring match,
+ * and no filtering below 3 trimmed characters.
+ */
 export function searchGraphNodes(
   nodes: GraphNode[],
   query: string,
 ): Set<string> {
-  const needle = query.trim().toLowerCase()
-  if (!needle) return new Set()
+  const needle = query.trim().normalize('NFKC').toLowerCase()
+  if (needle.length < 3) return new Set()
 
   const matches = new Set<string>()
 
@@ -896,7 +902,9 @@ export function searchGraphNodes(
       parts.push(data.name, data.description ?? '')
     }
 
-    if (parts.join(' ').toLowerCase().includes(needle)) matches.add(node.id)
+    if (parts.join(' ').normalize('NFKC').toLowerCase().includes(needle)) {
+      matches.add(node.id)
+    }
   }
 
   return matches

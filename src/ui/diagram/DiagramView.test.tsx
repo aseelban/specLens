@@ -106,6 +106,29 @@ describe('DiagramView', () => {
     )
   })
 
+  it('does not filter below 3 characters and reports 0 matches', async () => {
+    const user = userEvent.setup()
+    renderDiagramView()
+
+    const search = screen.getByRole('searchbox', {
+      name: /search diagram nodes/i,
+    })
+
+    await user.type(search, 'Pe')
+    expect(
+      screen.getByText('Type at least 3 characters to filter…'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('3 nodes')).toBeInTheDocument()
+    expect(screen.queryByText(/0 matches/)).toBeNull()
+
+    await user.clear(search)
+    await user.type(search, 'zzzz')
+    expect(screen.getByText('0 matches')).toBeInTheDocument()
+    expect(
+      screen.getByText(/No visible node matches “zzzz”/),
+    ).toBeInTheDocument()
+  })
+
   it('filters the endpoint map by tag', async () => {
     const user = userEvent.setup()
     renderDiagramView()

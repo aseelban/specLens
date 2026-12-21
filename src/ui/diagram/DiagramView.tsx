@@ -331,6 +331,9 @@ export default function DiagramView({
       : 'The diagram could not be laid out.'
     : null
 
+  // Same rules as the sidebar search: filtering starts at 3+ characters.
+  const searchActive = query.trim().length >= 3
+
   const matches = useMemo(
     () => searchGraphNodes(graph.nodes, query),
     [graph.nodes, query],
@@ -339,14 +342,16 @@ export default function DiagramView({
   const selectedNode = graph.nodes.find((node) => node.id === selectedNodeId)
 
   const highlighted = useMemo(() => {
+    // An active search is strict: only matches stay lit — including an
+    // empty result set (everything dims), never a fallback to all nodes.
+    if (searchActive) return matches
+
     const connected = selectedNode
       ? getConnectedNodeIds(graph.nodes, graph.edges, selectedNode.id, 2)
       : new Set<string>()
 
-    for (const id of matches) connected.add(id)
-
     return connected.size > 0 ? connected : null
-  }, [graph.nodes, graph.edges, selectedNode, matches])
+  }, [graph.nodes, graph.edges, selectedNode, matches, searchActive])
 
   const displayNodes = useMemo(
     () =>
@@ -591,7 +596,7 @@ export default function DiagramView({
                 />
                 Laying out…
               </>
-            ) : query.trim() ? (
+            ) : searchActive ? (
               `${matches.size.toLocaleString()} match${matches.size === 1 ? '' : 'es'}`
             ) : (
               `${graph.nodes.length.toLocaleString()} nodes`
@@ -608,6 +613,12 @@ export default function DiagramView({
           ) : null}
         </div>
       </div>
+
+      {query.trim().length > 0 && query.trim().length < 3 ? (
+        <p className="shrink-0 px-3 pb-1.5 text-[0.6875rem] text-slate-500 dark:text-slate-400">
+          Type at least 3 characters to filter…
+        </p>
+      ) : null}
 
       {graph.truncated ? (
         <div
@@ -641,7 +652,7 @@ export default function DiagramView({
         </div>
       ) : null}
 
-      {query.trim() && matches.size === 0 ? (
+      {searchActive && matches.size === 0 ? (
         <div
           role="status"
           className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"

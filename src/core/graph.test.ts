@@ -408,6 +408,9 @@ describe('interaction helpers', () => {
       'endpoint:listPets',
     ])
     expect(searchGraphNodes(map.nodes, '   ').size).toBe(0)
+    // Below 3 characters there is no filtering (sidebar parity).
+    expect(searchGraphNodes(graph.nodes, 'Pe').size).toBe(0)
+    expect(searchGraphNodes(graph.nodes, 'Pet').size).toBeGreaterThan(0)
   })
 
   it('finds schema nodes by hidden ("+more") property names', () => {
