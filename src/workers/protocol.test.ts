@@ -49,6 +49,46 @@ describe('worker request guards', () => {
     ).toBe(true)
   })
 
+  it('accepts endpoint-context requests', () => {
+    expect(
+      isWorkerRequest({
+        type: 'endpoint-context',
+        id: 3,
+        path: '/payments',
+        method: 'post',
+      }),
+    ).toBe(true)
+    expect(
+      isWorkerRequest({ type: 'endpoint-context', id: 3, path: '/payments' }),
+    ).toBe(false)
+  })
+
+  it('accepts endpoint-context results', () => {
+    expect(
+      isWorkerResponse({
+        type: 'endpoint-context-result',
+        id: 3,
+        ok: true,
+        contextJson: '{}',
+      }),
+    ).toBe(true)
+    expect(
+      isWorkerResponse({
+        type: 'endpoint-context-result',
+        id: 3,
+        ok: false,
+        error: { message: 'No spec loaded' },
+      }),
+    ).toBe(true)
+    expect(
+      isWorkerResponse({
+        type: 'endpoint-context-result',
+        id: 3,
+        ok: true,
+      }),
+    ).toBe(false)
+  })
+
   it('rejects malformed requests', () => {
     expect(isWorkerRequest(null)).toBe(false)
     expect(isWorkerRequest({ type: 'load', raw: 'x' })).toBe(false)

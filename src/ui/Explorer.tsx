@@ -41,6 +41,7 @@ type ExplorerProps = {
    * tests), DiagramView computes the layout locally with the same pure code.
    */
   layoutDiagram?: (options: DiagramGraphOptions) => Promise<DiagramGraphResult>
+  getEndpointContext?: (path: string, method: string) => Promise<string>
   aiSettings?: AiSettings
   onSaveAiSettings?: (settings: AiSettings) => void
   onClearAiKey?: () => void
@@ -673,6 +674,7 @@ export function Explorer({
   dark,
   onToggleDark,
   layoutDiagram,
+  getEndpointContext,
   aiSettings,
   onSaveAiSettings,
   onClearAiKey,
@@ -1028,6 +1030,8 @@ export function Explorer({
                 endpoint={selectedEndpoint}
                 dark={dark}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onSaveAiSettings={onSaveAiSettings}
+                getEndpointContext={getEndpointContext}
               />
             ) : view === 'details' ? (
               <EndpointDetails

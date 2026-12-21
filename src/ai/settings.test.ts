@@ -111,8 +111,11 @@ describe('AI settings storage', () => {
 })
 
 describe('validateAiSettings', () => {
-  it('requires a key for hosted providers', () => {
-    expect(validateAiSettings(settings({ apiKey: '' }))).toMatch(/API key/i)
+  it('allows an empty key so users can save a cleared key', () => {
+    expect(validateAiSettings(settings({ apiKey: '' }))).toBeNull()
+    expect(
+      validateAiSettings(settings({ apiKey: '   ', remember: true })),
+    ).toBeNull()
   })
 
   it('requires a valid base URL for custom providers', () => {

@@ -13,7 +13,9 @@ import { AI_PROVIDER_OPTIONS } from './providers.ts'
 describe('model catalog', () => {
   it('lists models for every provider, including each default', () => {
     for (const option of AI_PROVIDER_OPTIONS) {
-      expect(option.models.length).toBeGreaterThanOrEqual(3)
+      expect(option.models.length).toBeGreaterThanOrEqual(
+        option.id === 'local' ? 1 : 3,
+      )
       expect(option.models.map((model) => model.id)).toContain(
         option.defaultModel,
       )

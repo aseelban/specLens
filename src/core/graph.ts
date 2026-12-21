@@ -272,11 +272,15 @@ export function getSchemaReferences(schema: Schema): SchemaReference[] {
     .sort((a, b) => a.target.localeCompare(b.target))
 }
 
-/** Rendered height for a schema preview card. */
+/**
+ * Rendered height for a schema preview card.
+ * Capped at 12 rows: expanded cards with more fields scroll vertically
+ * inside the card instead of growing without bound.
+ */
 export function schemaNodeHeight(propertyCount: number): number {
   return Math.max(
     SCHEMA_NODE_HEIGHT,
-    58 + Math.min(propertyCount, 40) * SCHEMA_PREVIEW_ROW_HEIGHT,
+    58 + Math.min(propertyCount, 12) * SCHEMA_PREVIEW_ROW_HEIGHT,
   )
 }
 

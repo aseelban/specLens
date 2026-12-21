@@ -80,6 +80,12 @@ describe('SchemaNode', () => {
       'aria-expanded',
       'true',
     )
+
+    // The expanded list scrolls vertically inside the capped card height.
+    const list = screen.getByText('metadata').closest('ul')
+    expect(list?.className).toContain('overflow-y-auto')
+    expect(list?.className).toContain('min-h-0')
+    expect(list?.className).toContain('nowheel')
   })
 
   it('does not render the toggle when there are no hidden fields', () => {

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
+    "@mlc-ai/web-llm": "^0.2.89",
     "@scalar/openapi-parser": "^0.29.34",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-query-persist-client": "^5.108.9",

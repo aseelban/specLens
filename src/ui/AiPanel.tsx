@@ -10,7 +10,9 @@ import {
   type MermaidKind,
 } from '../ai/features/suggestFlows.ts'
 import { estimateMessagesTokens } from '../ai/features/tokens.ts'
-import { formatUsdPer1M, getModelInfo } from '../ai/models.ts'
+import { localAiService } from '../ai/localAiService.ts'
+import { formatUsdPer1M, getModelInfo, LOCAL_MODEL_ID } from '../ai/models.ts'
+import { buildEndpointExplainerMessages } from '../ai/prompts/endpointExplainerPrompt.ts'
 import {
   createAiProvider,
   getProviderOption,
@@ -19,6 +21,7 @@ import {
 import type { AiSettings } from '../ai/settings.ts'
 import type { ApiEndpoint, ApiModel } from '../core/model.ts'
 import { ExportMenu } from './diagram/ExportMenu.tsx'
+import { LocalAiControls } from './LocalAiControls.tsx'
 import { MermaidDiagram } from './MermaidDiagram.tsx'
 import { modelCacheKey } from './modelKey.ts'
 import { hashString, usePersistedState } from './usePersistedState.ts'
@@ -34,6 +37,8 @@ type AiPanelProps = {
   endpoint?: ApiEndpoint
   dark?: boolean
   onOpenSettings: () => void
+  onSaveAiSettings?: (settings: AiSettings) => void
+  getEndpointContext?: (path: string, method: string) => Promise<string>
 }
 
 type FeatureId = 'explain-api' | 'explain-endpoint' | 'suggest-flows'
@@ -72,6 +77,8 @@ export function AiPanel({
   endpoint,
   dark,
   onOpenSettings,
+  onSaveAiSettings,
+  getEndpointContext,
 }: AiPanelProps) {
   const queryClient = useQueryClient()
   const cacheKey = useMemo(() => modelCacheKey(model), [model])
@@ -92,18 +99,49 @@ export function AiPanel({
   const [flows, setFlows] = useState<FlowsResponse | null>(null)
   const [mermaidKind, setMermaidKind] = useState<MermaidKind>('flowchart')
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+  const [localContextMessages, setLocalContextMessages] = useState<
+    AiMessage[] | null
+  >(null)
+  const [lastByokProvider, setLastByokProvider] = useState<
+    AiSettings['providerId']
+  >(aiSettings.providerId === 'local' ? 'anthropic' : aiSettings.providerId)
 
   const abortRef = useRef<AbortController | null>(null)
   const diagramRef = useRef<HTMLDivElement>(null)
 
   const providerOption = getProviderOption(aiSettings.providerId)
   const providerName = providerOption?.name ?? 'the selected provider'
-  const configured = Boolean(
-    providerOption &&
-    aiSettings.model.trim() &&
-    (!providerOption.requiresKey || aiSettings.apiKey.trim()) &&
-    (!providerOption.needsBaseUrl || aiSettings.baseUrl.trim()),
-  )
+  const isLocal = aiSettings.providerId === 'local'
+  const configured = isLocal
+    ? true
+    : Boolean(
+        providerOption &&
+        aiSettings.model.trim() &&
+        (!providerOption.requiresKey || aiSettings.apiKey.trim()) &&
+        (!providerOption.needsBaseUrl || aiSettings.baseUrl.trim()),
+      )
+
+  function switchToLocal() {
+    if (!onSaveAiSettings || isLocal) return
+    setLastByokProvider(aiSettings.providerId)
+    reset()
+    onSaveAiSettings({
+      ...aiSettings,
+      providerId: 'local',
+      model: LOCAL_MODEL_ID,
+    })
+  }
+
+  function switchToByok() {
+    if (!onSaveAiSettings || !isLocal) return
+    reset()
+    onSaveAiSettings({
+      ...aiSettings,
+      providerId: lastByokProvider,
+      model:
+        getProviderOption(lastByokProvider)?.defaultModel ?? aiSettings.model,
+    })
+  }
 
   const selectedEndpoint =
     model.endpoints.find((item) => item.id === endpointId) ??
@@ -122,9 +160,13 @@ export function AiPanel({
     return buildSuggestFlowsMessages(model)
   }, [feature, model, selectedEndpoint])
 
+  // Local endpoint explanations use the worker-extracted raw-spec context
+  // when available; everything else uses the ApiModel summary above.
+  const effectiveMessages = localContextMessages ?? currentMessages
+
   const promptHash = useMemo(
-    () => hashString(JSON.stringify(currentMessages ?? feature)),
-    [currentMessages, feature],
+    () => hashString(JSON.stringify(effectiveMessages ?? feature)),
+    [effectiveMessages, feature],
   )
   const resultKey = useMemo(
     () => [
@@ -148,8 +190,8 @@ export function AiPanel({
   })
 
   const estimate = useMemo(
-    () => (currentMessages ? estimateMessagesTokens(currentMessages) : 0),
-    [currentMessages],
+    () => (effectiveMessages ? estimateMessagesTokens(effectiveMessages) : 0),
+    [effectiveMessages],
   )
 
   const showCached = Boolean(
@@ -181,6 +223,7 @@ export function AiPanel({
     setOutput('')
     setError(null)
     setFlows(null)
+    setLocalContextMessages(null)
     setDismissedKey(resultKeyJson)
   }
 
@@ -189,11 +232,12 @@ export function AiPanel({
     setFeature(next)
   }
 
-  function prepare() {
+  async function prepare() {
     setError(null)
     setFlows(null)
     setOutput('')
     setDismissedKey(null)
+    setLocalContextMessages(null)
 
     if (feature === 'explain-endpoint' && !selectedEndpoint) {
       setError('Choose an endpoint to explain.')
@@ -204,12 +248,41 @@ export function AiPanel({
       return
     }
 
+    if (isLocal) {
+      if (!localAiService.isReady) {
+        setError(
+          'Activate Free Local AI first (it downloads once, then runs on your device).',
+        )
+        return
+      }
+
+      // Prefer the worker-extracted raw-spec context for small local models.
+      if (
+        feature === 'explain-endpoint' &&
+        selectedEndpoint &&
+        getEndpointContext
+      ) {
+        try {
+          const contextJson = await getEndpointContext(
+            selectedEndpoint.path,
+            selectedEndpoint.method,
+          )
+          if (contextJson && contextJson !== '{}') {
+            setLocalContextMessages(buildEndpointExplainerMessages(contextJson))
+          }
+        } catch {
+          // Fall back to the ApiModel summary messages below.
+          setLocalContextMessages(null)
+        }
+      }
+    }
+
     setPhase('confirm')
   }
 
   async function send() {
-    if (!currentMessages || !configured) return
-    const messagesToSend = currentMessages
+    if (!effectiveMessages || !configured) return
+    const messagesToSend = effectiveMessages
 
     let provider
     try {
@@ -306,6 +379,41 @@ export function AiPanel({
       ) : null}
 
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+        {onSaveAiSettings ? (
+          <div
+            role="group"
+            aria-label="AI provider mode"
+            className="flex w-fit gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+          >
+            <button
+              type="button"
+              aria-pressed={isLocal}
+              onClick={switchToLocal}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                isLocal
+                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              Free Local AI (No API Key)
+            </button>
+            <button
+              type="button"
+              aria-pressed={!isLocal}
+              onClick={switchToByok}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                !isLocal
+                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              Bring Your Own Key
+            </button>
+          </div>
+        ) : null}
+
+        {isLocal ? <LocalAiControls onSwitchToByok={switchToByok} /> : null}
+
         <div
           role="group"
           aria-label="AI feature"
@@ -359,7 +467,7 @@ export function AiPanel({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={prepare}
+              onClick={() => void prepare()}
               disabled={!configured}
               className={primaryButtonClass}
             >

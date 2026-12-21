@@ -16,7 +16,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
 
   return (
     <div
-      className={`flex h-full w-full flex-col rounded-xl border bg-white px-3 py-2 shadow-sm transition-colors dark:bg-slate-900 ${
+      className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white px-3 py-2 shadow-sm transition-colors dark:bg-slate-900 ${
         selected
           ? 'border-sky-500 ring-2 ring-sky-500/30'
           : 'border-slate-200 dark:border-slate-700'
@@ -48,7 +48,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
       {visibleProperties.length > 0 ? (
         <ul
           className={`mt-1.5 space-y-0.5 ${
-            expanded ? 'max-h-[32rem] overflow-y-auto pr-1' : ''
+            expanded ? 'nowheel min-h-0 flex-1 overflow-y-auto pr-1' : ''
           }`}
         >
           {visibleProperties.map((property) => (
@@ -95,7 +95,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
             data.onToggleExpand?.()
           }}
           onDoubleClick={(event) => event.stopPropagation()}
-          className="nodrag nopan mt-1 w-fit rounded text-[0.625rem] font-medium text-slate-500 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:text-sky-300"
+          className="nodrag nopan mt-1 w-fit shrink-0 rounded text-[0.625rem] font-medium text-slate-500 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:text-sky-300"
         >
           {expanded ? 'Show less' : `+${data.moreCount} more`}
         </button>

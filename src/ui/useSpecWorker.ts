@@ -7,6 +7,7 @@ import type { ApiModel } from '../core/model.ts'
 import type { ParseError } from '../core/parse.ts'
 import {
   isWorkerResponse,
+  type WorkerEndpointContextRequest,
   type WorkerLoadRequest,
   type WorkerLayoutRequest,
   type WorkerPhase,
@@ -41,10 +42,20 @@ export type UseSpecWorkerResult = {
    * diagram view never runs Dagre on the main thread.
    */
   layoutDiagram: SpecWorkerLayout
+  /**
+   * Ask the worker for the compact endpoint context JSON (used by the free
+   * local AI explainer). Rejects when no spec is loaded in the worker.
+   */
+  getEndpointContext: (path: string, method: string) => Promise<string>
 }
 
 type PendingLayout = {
   resolve: (graph: DiagramGraphResult) => void
+  reject: (error: Error) => void
+}
+
+type PendingContext = {
+  resolve: (contextJson: string) => void
   reject: (error: Error) => void
 }
 
@@ -68,6 +79,7 @@ export function useSpecWorker(): UseSpecWorkerResult {
   const requestCounter = useRef(0)
   const activeLoadId = useRef(0)
   const pendingLayouts = useRef(new Map<number, PendingLayout>())
+  const pendingContexts = useRef(new Map<number, PendingContext>())
 
   const disposeWorker = useCallback(() => {
     const worker = workerRef.current
@@ -79,6 +91,11 @@ export function useSpecWorker(): UseSpecWorkerResult {
       pending.reject(cancelledError())
     }
     pendingLayouts.current.clear()
+
+    for (const pending of pendingContexts.current.values()) {
+      pending.reject(cancelledError())
+    }
+    pendingContexts.current.clear()
   }, [])
 
   const handleMessage = useCallback((message: WorkerResponse) => {
@@ -122,10 +139,30 @@ export function useSpecWorker(): UseSpecWorkerResult {
       return
     }
 
+    if (message.type === 'endpoint-context-result') {
+      const pending = pendingContexts.current.get(message.id)
+      if (!pending) return
+      pendingContexts.current.delete(message.id)
+
+      if (message.ok) {
+        pending.resolve(message.contextJson)
+      } else {
+        pending.reject(new Error(message.error.message))
+      }
+      return
+    }
+
     // protocol-error
     if (message.id !== null && pendingLayouts.current.has(message.id)) {
       const pending = pendingLayouts.current.get(message.id)!
       pendingLayouts.current.delete(message.id)
+      pending.reject(new Error(message.message))
+      return
+    }
+
+    if (message.id !== null && pendingContexts.current.has(message.id)) {
+      const pending = pendingContexts.current.get(message.id)!
+      pendingContexts.current.delete(message.id)
       pending.reject(new Error(message.message))
       return
     }
@@ -217,6 +254,11 @@ export function useSpecWorker(): UseSpecWorkerResult {
         }
         pendingLayouts.current.clear()
 
+        for (const pending of pendingContexts.current.values()) {
+          pending.reject(new Error(crashMessage))
+        }
+        pendingContexts.current.clear()
+
         setModel(null)
         setError([{ message: crashMessage, path: '$' }])
         setProgress(null)
@@ -257,6 +299,28 @@ export function useSpecWorker(): UseSpecWorkerResult {
     })
   }, [])
 
+  const getEndpointContext = useCallback((path: string, method: string) => {
+    return new Promise<string>((resolve, reject) => {
+      const worker = workerRef.current
+      if (!worker) {
+        reject(new Error('Load a spec before requesting endpoint context.'))
+        return
+      }
+
+      const id = requestCounter.current + 1
+      requestCounter.current = id
+      pendingContexts.current.set(id, { resolve, reject })
+
+      const request: WorkerEndpointContextRequest = {
+        type: 'endpoint-context',
+        id,
+        path,
+        method,
+      }
+      worker.postMessage(request)
+    })
+  }, [])
+
   useEffect(() => {
     return () => {
       disposeWorker()
@@ -271,5 +335,6 @@ export function useSpecWorker(): UseSpecWorkerResult {
     model,
     error,
     layoutDiagram,
+    getEndpointContext,
   }
 }

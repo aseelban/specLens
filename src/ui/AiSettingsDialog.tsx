@@ -9,10 +9,12 @@ import {
 import {
   fetchOpenRouterModels,
   getModelInfo,
+  LOCAL_MODEL_ID,
   modelDetailLine,
   modelOptionLabel,
   type AiModelInfo,
 } from '../ai/models.ts'
+import { LocalAiControls } from './LocalAiControls.tsx'
 import {
   AI_PROVIDER_OPTIONS,
   getProviderOption,
@@ -61,6 +63,27 @@ function AiSettingsDialogContent({
   const [baseUrl, setBaseUrl] = useState(settings.baseUrl)
   const [remember, setRemember] = useState(settings.remember)
   const [error, setError] = useState<string | null>(null)
+  const [mode, setMode] = useState<'free' | 'byok'>(
+    settings.providerId === 'local' ? 'free' : 'byok',
+  )
+  const [lastByokProvider, setLastByokProvider] = useState<AiProviderId>(
+    settings.providerId === 'local' ? 'anthropic' : settings.providerId,
+  )
+
+  function switchMode(next: 'free' | 'byok') {
+    setError(null)
+    if (next === 'free') {
+      if (providerId !== 'local') setLastByokProvider(providerId)
+      setProviderId('local')
+      setModel(LOCAL_MODEL_ID)
+    } else {
+      setProviderId(lastByokProvider)
+      setModel(
+        getProviderOption(lastByokProvider)?.defaultModel ?? LOCAL_MODEL_ID,
+      )
+    }
+    setMode(next)
+  }
 
   const titleId = useId()
   const privacyId = useId()
@@ -119,12 +142,14 @@ function AiSettingsDialogContent({
 
   function save(event?: FormEvent) {
     event?.preventDefault()
+    const cleared = apiKey.trim() === ''
     const next: AiSettings = {
       providerId,
       apiKey: apiKey.trim(),
       model: model.trim(),
       baseUrl: providerId === 'custom' ? baseUrl.trim() : '',
-      remember,
+      // Saving with no key is how a stored key is cleared: never remember it.
+      remember: cleared ? false : remember,
     }
 
     const message = validateAiSettings(next)
@@ -133,6 +158,7 @@ function AiSettingsDialogContent({
       return
     }
 
+    if (cleared) onClearKey()
     onSave(next)
   }
 
@@ -174,7 +200,7 @@ function AiSettingsDialogContent({
               AI settings
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Bring your own key. You can change this at any time.
+              Free local AI (no key) or bring your own key. Change anytime.
             </p>
           </div>
           <button
@@ -196,169 +222,211 @@ function AiSettingsDialogContent({
         </p>
 
         <form className="mt-4 flex flex-col gap-4" onSubmit={save}>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={providerIdField} className={labelClass}>
-              Provider
-            </label>
-            <select
-              id={providerIdField}
-              value={providerId}
-              autoFocus
-              onChange={(event) => {
-                const next = getProviderOption(
-                  event.target.value as AiProviderId,
-                )
-                if (!next) return
-                setProviderId(next.id)
-                setModel(next.defaultModel)
-                setError(null)
-              }}
-              className={fieldClass}
-            >
-              {AI_PROVIDER_OPTIONS.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor={apiKeyField} className={labelClass}>
-                API key
-              </label>
-              <span className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
-                {option.requiresKey ? 'Required' : 'Optional for local servers'}
-              </span>
-            </div>
-            <input
-              id={apiKeyField}
-              type="password"
-              value={apiKey}
-              onChange={(event) => {
-                setApiKey(event.target.value)
-                setError(null)
-              }}
-              placeholder={option.keyPlaceholder}
-              autoComplete="new-password"
-              spellCheck={false}
-              className={`${fieldClass} font-mono`}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor={modelField} className={labelClass}>
-                Model
-              </label>
-              {providerId === 'openrouter' ? (
-                <span className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
-                  {loadingLiveModels
-                    ? 'Loading live catalog…'
-                    : liveModels
-                      ? `Live catalog · ${liveModels.length} models`
-                      : 'Popular models'}
-                </span>
-              ) : null}
-            </div>
-            <select
-              id={modelField}
-              value={isCustomModel ? CUSTOM_MODEL_VALUE : model}
-              onChange={(event) => {
-                setError(null)
-                if (event.target.value === CUSTOM_MODEL_VALUE) {
-                  setModel('')
-                } else {
-                  setModel(event.target.value)
-                }
-              }}
-              className={fieldClass}
-            >
-              {model && !selectedModelInfo ? (
-                <option value={model}>{model} — current</option>
-              ) : null}
-              {models.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {modelOptionLabel(candidate)}
-                </option>
-              ))}
-              <option value={CUSTOM_MODEL_VALUE}>Custom model…</option>
-            </select>
-
-            {isCustomModel ? (
-              <input
-                id={customModelField}
-                type="text"
-                value={model}
-                onChange={(event) => {
-                  setModel(event.target.value)
-                  setError(null)
-                }}
-                placeholder={option.defaultModel}
-                aria-label="Custom model ID"
-                autoComplete="off"
-                spellCheck={false}
-                className={`${fieldClass} font-mono`}
-              />
-            ) : null}
-
-            <p className="text-[0.6875rem] leading-relaxed text-slate-500 dark:text-slate-400">
-              {selectedModelInfo
-                ? modelDetailLine(selectedModelInfo)
-                : providerId === 'custom'
-                  ? 'Pricing depends on your server.'
-                  : 'Custom model — pricing is set by the provider.'}
-            </p>
-          </div>
-
-          {option.needsBaseUrl ? (
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={baseUrlField} className={labelClass}>
-                Custom base URL
-              </label>
-              <input
-                id={baseUrlField}
-                type="url"
-                value={baseUrl}
-                onChange={(event) => {
-                  setBaseUrl(event.target.value)
-                  setError(null)
-                }}
-                placeholder={option.baseUrlPlaceholder}
-                autoComplete="off"
-                spellCheck={false}
-                className={`${fieldClass} font-mono`}
-              />
-              <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                Use the OpenAI-compatible base URL, for example Ollama at{' '}
-                <code>http://localhost:11434/v1</code> or LM Studio at{' '}
-                <code>http://localhost:1234/v1</code>.
-              </p>
-            </div>
-          ) : null}
-
-          <label
-            htmlFor={rememberField}
-            className="flex items-start gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700"
+          <div
+            role="group"
+            aria-label="AI mode"
+            className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
           >
-            <input
-              id={rememberField}
-              type="checkbox"
-              checked={remember}
-              onChange={(event) => setRemember(event.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-600 dark:bg-slate-900"
-            />
-            <span>
-              <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">
-                Remember on this device
-              </span>
-              <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
-                Stores the key in this browser's localStorage. Leave unchecked
-                to keep it in memory only for this session.
-              </span>
-            </span>
-          </label>
+            <button
+              type="button"
+              aria-pressed={mode === 'free'}
+              onClick={() => switchMode('free')}
+              className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                mode === 'free'
+                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              Free Local AI (No API Key)
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'byok'}
+              onClick={() => switchMode('byok')}
+              className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                mode === 'byok'
+                  ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              Bring Your Own Key
+            </button>
+          </div>
+
+          {mode === 'free' ? (
+            <LocalAiControls onSwitchToByok={() => switchMode('byok')} />
+          ) : (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={providerIdField} className={labelClass}>
+                  Provider
+                </label>
+                <select
+                  id={providerIdField}
+                  value={providerId}
+                  autoFocus
+                  onChange={(event) => {
+                    const next = getProviderOption(
+                      event.target.value as AiProviderId,
+                    )
+                    if (!next) return
+                    setProviderId(next.id)
+                    setLastByokProvider(next.id)
+                    setModel(next.defaultModel)
+                    setError(null)
+                  }}
+                  className={fieldClass}
+                >
+                  {AI_PROVIDER_OPTIONS.filter(
+                    (candidate) => candidate.id !== 'local',
+                  ).map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor={apiKeyField} className={labelClass}>
+                    API key
+                  </label>
+                  <span className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
+                    {option.requiresKey
+                      ? 'Required'
+                      : 'Optional for local servers'}
+                  </span>
+                </div>
+                <input
+                  id={apiKeyField}
+                  type="password"
+                  value={apiKey}
+                  onChange={(event) => {
+                    setApiKey(event.target.value)
+                    setError(null)
+                  }}
+                  placeholder={option.keyPlaceholder}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  className={`${fieldClass} font-mono`}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor={modelField} className={labelClass}>
+                    Model
+                  </label>
+                  {providerId === 'openrouter' ? (
+                    <span className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
+                      {loadingLiveModels
+                        ? 'Loading live catalog…'
+                        : liveModels
+                          ? `Live catalog · ${liveModels.length} models`
+                          : 'Popular models'}
+                    </span>
+                  ) : null}
+                </div>
+                <select
+                  id={modelField}
+                  value={isCustomModel ? CUSTOM_MODEL_VALUE : model}
+                  onChange={(event) => {
+                    setError(null)
+                    if (event.target.value === CUSTOM_MODEL_VALUE) {
+                      setModel('')
+                    } else {
+                      setModel(event.target.value)
+                    }
+                  }}
+                  className={fieldClass}
+                >
+                  {model && !selectedModelInfo ? (
+                    <option value={model}>{model} — current</option>
+                  ) : null}
+                  {models.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {modelOptionLabel(candidate)}
+                    </option>
+                  ))}
+                  <option value={CUSTOM_MODEL_VALUE}>Custom model…</option>
+                </select>
+
+                {isCustomModel ? (
+                  <input
+                    id={customModelField}
+                    type="text"
+                    value={model}
+                    onChange={(event) => {
+                      setModel(event.target.value)
+                      setError(null)
+                    }}
+                    placeholder={option.defaultModel}
+                    aria-label="Custom model ID"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={`${fieldClass} font-mono`}
+                  />
+                ) : null}
+
+                <p className="text-[0.6875rem] leading-relaxed text-slate-500 dark:text-slate-400">
+                  {selectedModelInfo
+                    ? modelDetailLine(selectedModelInfo)
+                    : providerId === 'custom'
+                      ? 'Pricing depends on your server.'
+                      : 'Custom model — pricing is set by the provider.'}
+                </p>
+              </div>
+
+              {option.needsBaseUrl ? (
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor={baseUrlField} className={labelClass}>
+                    Custom base URL
+                  </label>
+                  <input
+                    id={baseUrlField}
+                    type="url"
+                    value={baseUrl}
+                    onChange={(event) => {
+                      setBaseUrl(event.target.value)
+                      setError(null)
+                    }}
+                    placeholder={option.baseUrlPlaceholder}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={`${fieldClass} font-mono`}
+                  />
+                  <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
+                    Use the OpenAI-compatible base URL, for example Ollama at{' '}
+                    <code>http://localhost:11434/v1</code> or LM Studio at{' '}
+                    <code>http://localhost:1234/v1</code>.
+                  </p>
+                </div>
+              ) : null}
+
+              <label
+                htmlFor={rememberField}
+                className="flex items-start gap-2.5 rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700"
+              >
+                <input
+                  id={rememberField}
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-600 dark:bg-slate-900"
+                />
+                <span>
+                  <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">
+                    Remember on this device
+                  </span>
+                  <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+                    Stores the key in this browser's localStorage. Leave
+                    unchecked to keep it in memory only for this session.
+                  </span>
+                </span>
+              </label>
+            </>
+          )}
 
           {error ? (
             <p
@@ -370,13 +438,15 @@ function AiSettingsDialogContent({
           ) : null}
 
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
-            <button
-              type="button"
-              onClick={clearKey}
-              className={secondaryButtonClass}
-            >
-              Clear key
-            </button>
+            {mode === 'byok' ? (
+              <button
+                type="button"
+                onClick={clearKey}
+                className={secondaryButtonClass}
+              >
+                Clear key
+              </button>
+            ) : null}
             <div className="ml-auto flex items-center gap-2">
               <button
                 type="button"

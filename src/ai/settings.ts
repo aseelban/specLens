@@ -23,7 +23,10 @@ export type AiSettings = {
 
 export const AI_SETTINGS_STORAGE_KEY = 'speclens.ai.settings.v1'
 
-const DEFAULT_PROVIDER = AI_PROVIDER_OPTIONS[0]!
+// Default to a BYOK provider; Free Local AI is opt-in from the mode switcher.
+const DEFAULT_PROVIDER =
+  AI_PROVIDER_OPTIONS.find((option) => option.id === 'anthropic') ??
+  AI_PROVIDER_OPTIONS[0]!
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   providerId: DEFAULT_PROVIDER.id,
@@ -141,9 +144,9 @@ export function validateAiSettings(settings: AiSettings): string | null {
     return 'Choose or enter a model name.'
   }
 
-  if (option.requiresKey && !settings.apiKey.trim()) {
-    return 'Paste an API key for the selected provider.'
-  }
+  // An empty key is valid: it means "cleared / not configured yet". Saving
+  // with no key must succeed so the user can remove a stored key; the AI
+  // panel already prompts to add one when a BYOK provider has none.
 
   if (option.needsBaseUrl) {
     const baseUrl = settings.baseUrl.trim()

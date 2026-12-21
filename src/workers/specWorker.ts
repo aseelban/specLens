@@ -6,12 +6,14 @@
  * requests into progress events and typed responses.
  */
 
+import { extractEndpointContext } from '../ai/swaggerChunker.ts'
 import { buildModel } from '../core/buildModel.ts'
 import { buildDiagramGraph } from '../core/diagram.ts'
 import type { ApiModel } from '../core/model.ts'
 import { parseSpec } from '../core/parse.ts'
 import {
   isWorkerRequest,
+  type WorkerEndpointContextRequest,
   type WorkerLayoutRequest,
   type WorkerLoadRequest,
   type WorkerPhase,
@@ -27,6 +29,8 @@ const scope = self as unknown as WorkerScope
 
 /** The most recently loaded model, cached for layout requests. */
 let cachedModel: ApiModel | null = null
+/** The parsed spec, cached for endpoint-context (local AI) requests. */
+let cachedSpec: unknown = null
 /** Requests with an older id are ignored after a newer load starts. */
 let activeLoadId = 0
 
@@ -56,6 +60,7 @@ function errorMessage(error: unknown): string {
 async function handleLoad(request: WorkerLoadRequest): Promise<void> {
   const { id } = request
   cachedModel = null
+  cachedSpec = null
 
   const isCurrent = () => activeLoadId === id
   const report = (
@@ -90,6 +95,7 @@ async function handleLoad(request: WorkerLoadRequest): Promise<void> {
     if (!isCurrent()) return
 
     cachedModel = model
+    cachedSpec = parsed.spec
     report('done', 100, 'Ready.')
     post({ type: 'load-result', id, ok: true, model })
   } catch (error) {
@@ -142,6 +148,42 @@ function handleLayout(request: WorkerLayoutRequest): void {
   }
 }
 
+function handleEndpointContext(request: WorkerEndpointContextRequest): void {
+  const { id } = request
+
+  if (!cachedSpec) {
+    post({
+      type: 'endpoint-context-result',
+      id,
+      ok: false,
+      error: {
+        message: 'No spec is loaded in the worker yet.',
+        path: '$',
+      },
+    })
+    return
+  }
+
+  try {
+    const contextJson = extractEndpointContext(
+      cachedSpec,
+      request.path,
+      request.method,
+    )
+    post({ type: 'endpoint-context-result', id, ok: true, contextJson })
+  } catch (error) {
+    post({
+      type: 'endpoint-context-result',
+      id,
+      ok: false,
+      error: {
+        message: `The endpoint context could not be built: ${errorMessage(error)}`,
+        path: '$',
+      },
+    })
+  }
+}
+
 scope.onmessage = (event: MessageEvent<unknown>) => {
   const request = event.data
 
@@ -165,6 +207,11 @@ scope.onmessage = (event: MessageEvent<unknown>) => {
   if (request.type === 'load') {
     activeLoadId = request.id
     void handleLoad(request)
+    return
+  }
+
+  if (request.type === 'endpoint-context') {
+    handleEndpointContext(request)
     return
   }
 

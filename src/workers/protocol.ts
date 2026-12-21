@@ -24,7 +24,15 @@ export type WorkerLayoutRequest = {
   options: DiagramGraphOptions
 }
 
-export type WorkerRequest = WorkerLoadRequest | WorkerLayoutRequest
+export type WorkerEndpointContextRequest = {
+  type: 'endpoint-context'
+  id: number
+  path: string
+  method: string
+}
+
+export type WorkerRequest =
+  WorkerLoadRequest | WorkerLayoutRequest | WorkerEndpointContextRequest
 
 export type WorkerPhase = 'parse' | 'build-model' | 'layout' | 'done'
 
@@ -65,6 +73,20 @@ export type WorkerLayoutResponse =
       error: { message: string; path?: string }
     }
 
+export type WorkerEndpointContextResponse =
+  | {
+      type: 'endpoint-context-result'
+      id: number
+      ok: true
+      contextJson: string
+    }
+  | {
+      type: 'endpoint-context-result'
+      id: number
+      ok: false
+      error: { message: string; path?: string }
+    }
+
 /** Sent when a message cannot be understood at all. */
 export type WorkerProtocolError = {
   type: 'protocol-error'
@@ -77,6 +99,7 @@ export type WorkerResponse =
   | WorkerProgressMessage
   | WorkerLoadResponse
   | WorkerLayoutResponse
+  | WorkerEndpointContextResponse
   | WorkerProtocolError
 
 const WORKER_PHASES: readonly WorkerPhase[] = [
@@ -130,6 +153,9 @@ export function isWorkerRequest(value: unknown): value is WorkerRequest {
 
   if (value.type === 'load') return typeof value.raw === 'string'
   if (value.type === 'layout') return isDiagramGraphOptions(value.options)
+  if (value.type === 'endpoint-context') {
+    return typeof value.path === 'string' && typeof value.method === 'string'
+  }
 
   return false
 }
@@ -213,6 +239,12 @@ export function isWorkerResponse(value: unknown): value is WorkerResponse {
   if (value.type === 'layout-result') {
     if (!isRequestId(value.id) || typeof value.ok !== 'boolean') return false
     if (value.ok) return isDiagramGraphResult(value.graph)
+    return isRecord(value.error) && typeof value.error.message === 'string'
+  }
+
+  if (value.type === 'endpoint-context-result') {
+    if (!isRequestId(value.id) || typeof value.ok !== 'boolean') return false
+    if (value.ok) return typeof value.contextJson === 'string'
     return isRecord(value.error) && typeof value.error.message === 'string'
   }
 

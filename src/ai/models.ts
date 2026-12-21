@@ -491,6 +491,20 @@ const openRouterFallbackModels: AiModelInfo[] = [
   },
 ]
 
+/** Primary free local (WebLLM) model, downloaded on demand into the browser. */
+export const LOCAL_MODEL_ID = 'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC'
+
+const localModels: AiModelInfo[] = [
+  {
+    id: LOCAL_MODEL_ID,
+    name: 'Qwen2.5-Coder 1.5B Instruct (local)',
+    inputUsdPer1M: 0,
+    outputUsdPer1M: 0,
+    contextWindowTokens: 32_768,
+    note: 'Runs on your device · ~1.1GB one-time download',
+  },
+]
+
 const customModels: AiModelInfo[] = [
   { id: 'llama3.2', name: 'Llama 3.2 (local)', note: 'Runs on your server' },
   {
@@ -516,6 +530,7 @@ export const MODELS_BY_PROVIDER: Record<AiProviderId, readonly AiModelInfo[]> =
     google: googleModels,
     openrouter: openRouterFallbackModels,
     custom: customModels,
+    local: localModels,
   }
 
 export function getModelInfo(

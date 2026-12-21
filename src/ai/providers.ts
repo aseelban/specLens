@@ -6,10 +6,15 @@
  * in headers only and are never included in URLs or logs.
  */
 
-import { MODELS_BY_PROVIDER, type AiModelInfo } from './models.ts'
+import {
+  LOCAL_MODEL_ID,
+  MODELS_BY_PROVIDER,
+  type AiModelInfo,
+} from './models.ts'
+import { localAiService } from './localAiService.ts'
 
 export type AiProviderId =
-  'anthropic' | 'openai' | 'google' | 'openrouter' | 'custom'
+  'anthropic' | 'openai' | 'google' | 'openrouter' | 'custom' | 'local'
 
 export type AiRole = 'system' | 'user' | 'assistant'
 
@@ -75,6 +80,14 @@ export type AiProviderOption = {
 }
 
 export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
+  {
+    id: 'local',
+    name: 'Free Local AI (Browser-based — No API Key)',
+    defaultModel: LOCAL_MODEL_ID,
+    models: MODELS_BY_PROVIDER.local,
+    requiresKey: false,
+    keyPlaceholder: 'No API key needed',
+  },
   {
     id: 'anthropic',
     name: 'Anthropic',
@@ -616,6 +629,16 @@ export function createAiProvider(config: AiProviderConfig): AiProvider {
       name: option.name,
       complete: (messages, options) =>
         completeGemini(config, messages, options),
+    }
+  }
+
+  if (config.providerId === 'local') {
+    // Runs 100% in the browser via WebLLM; see localAiService.ts.
+    return {
+      id: option.id,
+      name: option.name,
+      complete: (messages, options) =>
+        localAiService.generateStream(messages, options),
     }
   }
 

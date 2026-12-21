@@ -29,6 +29,7 @@ export default function App() {
     model: workerModel,
     error,
     layoutDiagram,
+    getEndpointContext,
   } = useSpecWorker()
   const {
     settings: aiSettings,
@@ -80,6 +81,7 @@ export default function App() {
         model={model}
         dark={dark}
         layoutDiagram={layoutDiagram}
+        getEndpointContext={getEndpointContext}
         aiSettings={aiSettings}
         onSaveAiSettings={saveAiSettings}
         onClearAiKey={clearAiKey}

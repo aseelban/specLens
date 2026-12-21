@@ -44,13 +44,21 @@ describe('AiSettingsDialog', () => {
     ])
   })
 
-  it('validates a missing key and saves the remember choice', async () => {
+  it('saves with an empty key (cleared) and saves the remember choice', async () => {
     const user = userEvent.setup()
-    const { onSave } = renderDialog()
+    const { onSave, onClearKey } = renderDialog()
 
+    // Saving with no key must succeed: it clears any stored key.
     await user.click(screen.getByRole('button', { name: 'Save' }))
-    expect(onSave).not.toHaveBeenCalled()
-    expect(screen.getByRole('alert')).toHaveTextContent(/API key/i)
+    expect(onClearKey).toHaveBeenCalledTimes(1)
+    expect(onSave).toHaveBeenCalledWith({
+      providerId: 'anthropic',
+      apiKey: '',
+      model: 'claude-sonnet-4-6',
+      baseUrl: '',
+      remember: false,
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
 
     await user.type(screen.getByLabelText('API key'), 'sk-test')
     await user.click(
@@ -58,13 +66,30 @@ describe('AiSettingsDialog', () => {
     )
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    expect(onSave).toHaveBeenCalledWith({
+    expect(onSave).toHaveBeenLastCalledWith({
       providerId: 'anthropic',
       apiKey: 'sk-test',
       model: 'claude-sonnet-4-6',
       baseUrl: '',
       remember: true,
     })
+  })
+
+  it('clears the key on Clear + Save without a validation error', async () => {
+    const user = userEvent.setup()
+    const { onSave, onClearKey } = renderDialog()
+
+    await user.type(screen.getByLabelText('API key'), 'sk-to-remove')
+    await user.click(screen.getByRole('button', { name: 'Clear key' }))
+    expect(screen.getByLabelText('API key')).toHaveValue('')
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(onClearKey).toHaveBeenCalled()
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ apiKey: '', remember: false }),
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('shows model prices in the dropdown and details for the selection', () => {
@@ -96,6 +121,20 @@ describe('AiSettingsDialog', () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ model: 'my-model-1' }),
     )
+  })
+
+  it('switches to Free Local AI mode with the opt-in card', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(screen.getByRole('button', { name: /Free Local AI/ }))
+
+    expect(screen.getByText(/one-time ~1\.1GB download/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Activate & Download Model' }),
+    ).toBeInTheDocument()
+    // BYOK fields are hidden in free mode.
+    expect(screen.queryByLabelText('API key')).toBeNull()
   })
 
   it('reveals the custom base URL and clears keys', async () => {
