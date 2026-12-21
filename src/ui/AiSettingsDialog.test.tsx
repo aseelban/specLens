@@ -124,17 +124,60 @@ describe('AiSettingsDialog', () => {
   })
 
   it('switches to Free Local AI mode with the opt-in card', async () => {
+    // Stub a capable WebGPU adapter so the strict limits check passes.
+    Object.defineProperty(navigator, 'gpu', {
+      configurable: true,
+      value: {
+        requestAdapter: async () => ({
+          limits: { maxStorageBuffersPerShaderStage: 16 },
+        }),
+      },
+    })
+
     const user = userEvent.setup()
     renderDialog()
 
     await user.click(screen.getByRole('button', { name: /Free Local AI/ }))
 
-    expect(screen.getByText(/one-time ~1\.1GB download/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/one-time ~1\.1GB download/),
+    ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Activate & Download Model' }),
     ).toBeInTheDocument()
     // BYOK fields are hidden in free mode.
     expect(screen.queryByLabelText('API key')).toBeNull()
+  })
+
+  it('shows the free-key tip in BYOK mode', () => {
+    renderDialog()
+
+    expect(
+      screen.getByText(/free API key with no credit card required/i),
+    ).toBeInTheDocument()
+  })
+
+  it('shows the WebGPU warning and BYOK switch when unsupported', async () => {
+    Object.defineProperty(navigator, 'gpu', {
+      configurable: true,
+      value: undefined,
+    })
+
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(screen.getByRole('button', { name: /Free Local AI/ }))
+
+    // jsdom has no navigator.gpu, so the strict check fails with no_webgpu.
+    expect(
+      await screen.findByText('WebGPU Hardware Acceleration Unavailable'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Switch to API Key (BYOK)' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Activate & Download Model' }),
+    ).toBeNull()
   })
 
   it('reveals the custom base URL and clears keys', async () => {

@@ -1,5 +1,10 @@
-import { useSyncExternalStore } from 'react'
-import { localAiService, type LocalAiSnapshot } from '../ai/localAiService.ts'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  localAiService,
+  REQUIRED_STORAGE_BUFFERS_PER_SHADER_STAGE,
+  type LocalAiSnapshot,
+  type LocalAiSupport,
+} from '../ai/localAiService.ts'
 import { LOCAL_MODEL_ID } from '../ai/models.ts'
 
 const subscribe = (listener: () => void) => localAiService.subscribe(listener)
@@ -23,6 +28,23 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot)
   const { state, progress, error } = snapshot
   const cached = localAiService.hasCachedModel()
+  const [support, setSupport] = useState<LocalAiSupport | null>(null)
+
+  // Strict WebGPU limits check on mount (opening settings / selecting the
+  // Free tab) — before any download is offered.
+  useEffect(() => {
+    if (localAiService.isReady) return
+
+    let cancelled = false
+    void localAiService.checkSupport().then((result) => {
+      if (!cancelled) setSupport(result)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const isSupported = support?.supported === true || state === 'ready'
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
@@ -50,7 +72,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
         ) : null}
       </div>
 
-      {state === 'idle' ? (
+      {state === 'idle' && isSupported ? (
         <>
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
             {cached ? (
@@ -72,6 +94,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
           <div>
             <button
               type="button"
+              disabled={!isSupported}
               onClick={() => void localAiService.initialize()}
               className={primaryButtonClass}
             >
@@ -81,7 +104,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
         </>
       ) : null}
 
-      {state === 'checking' ? (
+      {state === 'checking' || (state === 'idle' && !isSupported) ? (
         <p
           role="status"
           className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300"
@@ -161,14 +184,50 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
       ) : null}
 
       {state === 'unsupported' ? (
-        <div className="flex flex-col gap-2">
-          <p
-            role="alert"
-            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-          >
-            {error ??
-              'Free Local AI needs WebGPU. Use the Bring Your Own Key option instead.'}
-          </p>
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          {support &&
+          !support.supported &&
+          support.reason === 'insufficient_limits' ? (
+            <>
+              <p className="text-sm font-semibold">
+                Local In-Browser AI is not supported in this browser
+              </p>
+              <p>
+                Your browser&apos;s WebGPU engine limits shader storage buffers
+                to {support.currentLimit} (
+                {REQUIRED_STORAGE_BUFFERS_PER_SHADER_STAGE} required by WebLLM)
+                {support.isFirefox ? (
+                  <>
+                    —a known limitation in <strong>Firefox</strong> and older
+                    integrated GPUs.
+                  </>
+                ) : (
+                  '—a known limitation of some browsers and older integrated GPUs.'
+                )}
+              </p>
+              <p>
+                <strong>How to use AI for free:</strong> Switch to{' '}
+                <strong>Chrome, Edge, or Brave</strong> for local browser AI, or
+                use the <strong>Bring Your Own Key (BYOK)</strong> tab with a
+                free API key from Google AI Studio (Gemini) or OpenRouter.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold">
+                WebGPU Hardware Acceleration Unavailable
+              </p>
+              <p>
+                {support && !support.supported
+                  ? 'Your current browser or device does not have WebGPU enabled. Please enable hardware acceleration in your browser settings, try a Chromium-based browser (Chrome/Edge), or switch to the BYOK (API Key) option.'
+                  : (error ??
+                    'Your current browser or device does not have WebGPU enabled. Please enable hardware acceleration in your browser settings, try a Chromium-based browser (Chrome/Edge), or switch to the BYOK (API Key) option.')}
+              </p>
+            </>
+          )}
           {onSwitchToByok ? (
             <div>
               <button
@@ -176,7 +235,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
                 onClick={onSwitchToByok}
                 className={secondaryButtonClass}
               >
-                Use Bring Your Own Key instead
+                Switch to API Key (BYOK)
               </button>
             </div>
           ) : null}

@@ -36,6 +36,102 @@ export type LocalAiSnapshot = {
 /** localStorage flag: the model finished downloading at least once. */
 export const LOCAL_AI_ENABLED_KEY = 'local_ai_enabled'
 
+/** WebLLM needs at least this many storage buffers per shader stage. */
+export const REQUIRED_STORAGE_BUFFERS_PER_SHADER_STAGE = 10
+
+export type LocalAiSupport =
+  | { supported: true; isFirefox: boolean }
+  | { supported: false; reason: 'no_webgpu'; isFirefox: boolean }
+  | { supported: false; reason: 'no_adapter'; isFirefox: boolean }
+  | {
+      supported: false
+      reason: 'insufficient_limits'
+      currentLimit: number
+      isFirefox: boolean
+    }
+
+function detectFirefox(): boolean {
+  try {
+    return (
+      typeof navigator !== 'undefined' &&
+      navigator.userAgent.toLowerCase().includes('firefox')
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Strict WebGPU capability + limits check, run before any download.
+ * Firefox passes a basic `navigator.gpu` check but caps
+ * `maxStorageBuffersPerShaderStage` below WebLLM's requirement, which used
+ * to crash at runtime after the ~1.1GB download.
+ */
+export async function checkLocalAiSupport(): Promise<LocalAiSupport> {
+  const isFirefox = detectFirefox()
+
+  if (typeof navigator === 'undefined' || !('gpu' in navigator)) {
+    return { supported: false, reason: 'no_webgpu', isFirefox }
+  }
+
+  const gpu = (navigator as unknown as Record<string, unknown>).gpu as
+    { requestAdapter?: () => Promise<unknown> } | undefined
+  if (!gpu || typeof gpu.requestAdapter !== 'function') {
+    return { supported: false, reason: 'no_webgpu', isFirefox }
+  }
+
+  let adapter: unknown
+  try {
+    adapter = await gpu.requestAdapter()
+  } catch {
+    return { supported: false, reason: 'no_adapter', isFirefox }
+  }
+  if (!adapter) {
+    return { supported: false, reason: 'no_adapter', isFirefox }
+  }
+
+  const limits = (adapter as { limits?: Record<string, unknown> }).limits
+  const currentLimit =
+    typeof limits?.maxStorageBuffersPerShaderStage === 'number'
+      ? limits.maxStorageBuffersPerShaderStage
+      : undefined
+
+  if (
+    currentLimit !== undefined &&
+    currentLimit < REQUIRED_STORAGE_BUFFERS_PER_SHADER_STAGE
+  ) {
+    return {
+      supported: false,
+      reason: 'insufficient_limits',
+      currentLimit,
+      isFirefox,
+    }
+  }
+
+  return { supported: true, isFirefox }
+}
+
+/** Human-friendly English explanation for an unsupported result. */
+export function unsupportedMessage(support: LocalAiSupport): string {
+  if (support.supported) return ''
+
+  if (support.reason === 'insufficient_limits') {
+    return (
+      `Local In-Browser AI is not supported in this browser. Your browser's ` +
+      `WebGPU engine limits shader storage buffers to ${support.currentLimit} ` +
+      `(10 required by WebLLM)${support.isFirefox ? ' — a known limitation in Firefox and older integrated GPUs' : ' — a known limitation of some browsers and older integrated GPUs'}. ` +
+      'How to use AI for free: switch to Chrome, Edge, or Brave for local browser AI, or use the Bring Your Own Key (BYOK) tab with a free API key from Google AI Studio (Gemini) or OpenRouter.'
+    )
+  }
+
+  return (
+    'WebGPU Hardware Acceleration Unavailable. Your current browser or device ' +
+    'does not have WebGPU enabled. Please enable hardware acceleration in your ' +
+    'browser settings, try a Chromium-based browser (Chrome/Edge), or switch ' +
+    'to the BYOK (API Key) option.'
+  )
+}
+
 type WebLlmEngine = {
   chat: {
     completions: {
@@ -63,26 +159,6 @@ type WebLlmModule = {
   ) => Promise<WebLlmEngine>
 }
 
-const UNSUPPORTED_MESSAGE =
-  'Free Local AI needs WebGPU, which this browser or device does not support. Try a recent Chrome/Edge on desktop, or use the Bring Your Own Key option instead.'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-async function probeWebGpu(): Promise<boolean> {
-  try {
-    const nav = navigator as unknown as Record<string, unknown>
-    const gpu = nav.gpu as
-      { requestAdapter?: () => Promise<unknown> } | undefined
-    if (!gpu || typeof gpu.requestAdapter !== 'function') return false
-    const adapter = await gpu.requestAdapter()
-    return adapter !== null && adapter !== undefined
-  } catch {
-    return false
-  }
-}
-
 function storageGet(key: string): string | null {
   try {
     return typeof localStorage !== 'undefined'
@@ -107,6 +183,10 @@ function storageRemove(key: string): void {
   } catch {
     // Ignore storage failures.
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function extractDeltaText(chunk: unknown): string {
@@ -155,20 +235,23 @@ export class LocalAiService {
     for (const listener of this.listeners) listener()
   }
 
-  /** Hardware check only; does not download anything. */
-  async checkSupport(): Promise<boolean> {
+  /**
+   * Strict WebGPU limits check only; does not download anything.
+   * Updates the service state to `unsupported` when the check fails.
+   */
+  async checkSupport(): Promise<LocalAiSupport> {
     this.setSnapshot({ state: 'checking', error: null })
-    const supported = await probeWebGpu()
-    if (!supported) {
+    const support = await checkLocalAiSupport()
+    if (!support.supported) {
       this.setSnapshot({
         state: 'unsupported',
         progress: null,
-        error: UNSUPPORTED_MESSAGE,
+        error: unsupportedMessage(support),
       })
-      return false
+      return support
     }
     this.setSnapshot({ state: this.engine ? 'ready' : 'idle', error: null })
-    return true
+    return support
   }
 
   /**
@@ -191,12 +274,12 @@ export class LocalAiService {
   private async initializeInternal(): Promise<boolean> {
     this.setSnapshot({ state: 'checking', progress: null, error: null })
 
-    const supported = await probeWebGpu()
-    if (!supported) {
+    const support = await checkLocalAiSupport()
+    if (!support.supported) {
       this.setSnapshot({
         state: 'unsupported',
         progress: null,
-        error: UNSUPPORTED_MESSAGE,
+        error: unsupportedMessage(support),
       })
       return false
     }

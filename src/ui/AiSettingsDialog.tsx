@@ -253,6 +253,13 @@ function AiSettingsDialogContent({
             </button>
           </div>
 
+          {mode === 'byok' ? (
+            <p className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
+              Tip: You can get a free API key with no credit card required from
+              Google AI Studio (Gemini) or OpenRouter.
+            </p>
+          ) : null}
+
           {mode === 'free' ? (
             <LocalAiControls onSwitchToByok={() => switchMode('byok')} />
           ) : (

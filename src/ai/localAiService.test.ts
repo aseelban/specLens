@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_AI_ENABLED_KEY, localAiService } from './localAiService.ts'
+import {
+  checkLocalAiSupport,
+  LOCAL_AI_ENABLED_KEY,
+  localAiService,
+  unsupportedMessage,
+} from './localAiService.ts'
 
 const mocks = vi.hoisted(() => {
   const engine = {
@@ -129,6 +134,57 @@ describe('LocalAiService', () => {
         }
       })(),
     ).rejects.toThrow(/not loaded yet/i)
+  })
+
+  it('reports no_webgpu when navigator.gpu is missing', async () => {
+    Object.defineProperty(navigator, 'gpu', {
+      configurable: true,
+      value: undefined,
+    })
+
+    const support = await checkLocalAiSupport()
+    expect(support).toMatchObject({ supported: false, reason: 'no_webgpu' })
+    expect(unsupportedMessage(support)).toContain(
+      'WebGPU Hardware Acceleration Unavailable',
+    )
+  })
+
+  it('reports no_adapter when requestAdapter returns null', async () => {
+    stubGpu(null)
+
+    const support = await checkLocalAiSupport()
+    expect(support).toMatchObject({ supported: false, reason: 'no_adapter' })
+  })
+
+  it('rejects insufficient shader storage buffer limits before downloading', async () => {
+    stubGpu({ limits: { maxStorageBuffersPerShaderStage: 9 } })
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value:
+        'Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0',
+    })
+
+    const support = await checkLocalAiSupport()
+    expect(support).toEqual({
+      supported: false,
+      reason: 'insufficient_limits',
+      currentLimit: 9,
+      isFirefox: true,
+    })
+    expect(unsupportedMessage(support)).toContain('Firefox')
+
+    const ready = await localAiService.initialize()
+    expect(ready).toBe(false)
+    expect(mockCreate).not.toHaveBeenCalled()
+    expect(localAiService.getState().state).toBe('unsupported')
+    expect(localAiService.getState().error).toContain('not supported')
+  })
+
+  it('accepts the exact required limit of 10', async () => {
+    stubGpu({ limits: { maxStorageBuffersPerShaderStage: 10 } })
+
+    const support = await checkLocalAiSupport()
+    expect(support.supported).toBe(true)
   })
 
   it('unloads the model and clears the enabled flag', async () => {
