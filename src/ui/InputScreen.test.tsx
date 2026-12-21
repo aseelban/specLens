@@ -16,7 +16,7 @@ describe('InputScreen', () => {
     render(<InputScreen onSpecLoaded={onSpecLoaded} />)
 
     const file = new File([contents], 'shop.yaml', { type: 'application/yaml' })
-    await user.upload(screen.getByLabelText(/choose a file/i), file)
+    await user.upload(screen.getByLabelText(/spec file input/i), file)
 
     expect(onSpecLoaded).toHaveBeenCalledWith(contents, 'shop.yaml')
   })
@@ -27,8 +27,9 @@ describe('InputScreen', () => {
     const contents = 'openapi: 3.0.3'
     render(<InputScreen onSpecLoaded={onSpecLoaded} />)
 
+    await user.click(screen.getByRole('tab', { name: /paste spec/i }))
     await user.type(screen.getByLabelText(/paste a spec/i), contents)
-    await user.click(screen.getByRole('button', { name: /load pasted spec/i }))
+    await user.click(screen.getByRole('button', { name: /visualize spec/i }))
 
     expect(onSpecLoaded).toHaveBeenCalledWith(contents, 'pasted-spec')
   })
@@ -38,7 +39,8 @@ describe('InputScreen', () => {
     const onSpecLoaded = vi.fn()
     render(<InputScreen onSpecLoaded={onSpecLoaded} />)
 
-    await user.click(screen.getByRole('button', { name: /load pasted spec/i }))
+    await user.click(screen.getByRole('tab', { name: /paste spec/i }))
+    await user.click(screen.getByRole('button', { name: /visualize spec/i }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(/paste a spec first/i)
     expect(onSpecLoaded).not.toHaveBeenCalled()
@@ -53,6 +55,7 @@ describe('InputScreen', () => {
     const onSpecLoaded = vi.fn()
     render(<InputScreen onSpecLoaded={onSpecLoaded} />)
 
+    await user.click(screen.getByRole('tab', { name: /fetch url/i }))
     await user.type(
       screen.getByLabelText(/spec url/i),
       'https://example.com/openapi.yaml',

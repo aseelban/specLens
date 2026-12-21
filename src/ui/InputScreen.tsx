@@ -1,8 +1,10 @@
 import {
+  useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
+  type KeyboardEvent,
 } from 'react'
 import petstoreSpec from '../../tests/fixtures/petstore.yaml?raw'
 
@@ -12,11 +14,16 @@ type InputScreenProps = {
   onSpecLoaded: (rawText: string, sourceName: string) => void
 }
 
-const fieldClass =
-  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:ring-sky-500/30'
+type InputTab = 'upload' | 'paste' | 'url'
 
-const buttonClass =
-  'inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white'
+const fieldClass =
+  'w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-sky-500/60 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60'
+
+const primaryButtonClass =
+  'inline-flex items-center justify-center rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-60'
+
+const secondaryButtonClass =
+  'inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-60'
 
 function isSpecFile(file: File): boolean {
   return SPEC_FILE.test(file.name)
@@ -31,12 +38,28 @@ function sourceNameFromUrl(target: string): string {
   }
 }
 
+const TABS: Array<{ id: InputTab; label: string }> = [
+  { id: 'upload', label: 'Upload File' },
+  { id: 'paste', label: 'Paste Spec' },
+  { id: 'url', label: 'Fetch URL' },
+]
+
+function tabClass(selected: boolean): string {
+  return `flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-400 ${
+    selected
+      ? 'bg-slate-800 text-slate-100 shadow-sm'
+      : 'text-slate-400 hover:text-slate-200'
+  }`
+}
+
 export function InputScreen({ onSpecLoaded }: InputScreenProps) {
+  const [tab, setTab] = useState<InputTab>('upload')
   const [paste, setPaste] = useState('')
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   async function loadFile(file: File) {
     if (!isSpecFile(file)) {
@@ -49,12 +72,16 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
     try {
       const text = await file.text()
       if (!text.trim()) {
-        setError('That file is empty. Choose another file or paste the spec.')
+        setError(
+          'That file is empty. Drop another file or paste the spec instead.',
+        )
         return
       }
       onSpecLoaded(text, file.name)
     } catch {
-      setError('Could not read that file. Try another file or paste the spec.')
+      setError(
+        'Could not read that file. Drop another file or paste the spec instead.',
+      )
     } finally {
       setLoading(false)
     }
@@ -65,6 +92,10 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
     // Allow picking the same file again after a failed read.
     event.target.value = ''
     if (file) void loadFile(file)
+  }
+
+  function openFilePicker() {
+    fileInputRef.current?.click()
   }
 
   function onDragOver(event: DragEvent<HTMLDivElement>) {
@@ -86,6 +117,13 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
       return
     }
     void loadFile(file)
+  }
+
+  function onDropzoneKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      openFilePicker()
+    }
   }
 
   function onPasteSubmit(event: FormEvent<HTMLFormElement>) {
@@ -139,128 +177,193 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
     onSpecLoaded(petstoreSpec, 'petstore.yaml')
   }
 
+  function switchTab(next: InputTab) {
+    setTab(next)
+    setError(null)
+    setDragOver(false)
+  }
+
   return (
     <section
-      className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-10"
+      className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center px-4 py-8"
       aria-busy={loading}
     >
-      <header className="flex flex-col gap-2">
-        <p className="text-sm font-medium tracking-wide text-sky-800 dark:text-sky-300">
-          SpecLens
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Load an OpenAPI spec
+      <header className="flex flex-col items-center text-center">
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex h-6 w-6 items-center justify-center rounded-md bg-sky-500 font-mono text-xs font-bold text-slate-950"
+          >
+            {'{}'}
+          </span>
+          <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+            SpecLens
+          </span>
+          <span className="rounded-full border border-slate-300 px-2 py-0.5 text-[0.625rem] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            Local &amp; Open Source
+          </span>
+        </div>
+
+        <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
+          Understand any OpenAPI spec in seconds
         </h1>
-        <p className="text-slate-600 dark:text-slate-300">
-          Files and pasted text are read in this browser and are not uploaded. A
-          URL is fetched directly from your browser; if that is blocked, use a
-          file or paste.
+        <p className="mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
+          Visualize schemas and get plain-English endpoint explanations—100% in
+          your browser.
         </p>
       </header>
 
-      <div>
-        <button
-          type="button"
-          className={buttonClass}
-          onClick={loadExample}
-          disabled={loading}
+      <div className="mt-6 w-full rounded-xl border border-slate-800 bg-slate-900/70 p-1.5 shadow-lg backdrop-blur">
+        <div
+          role="tablist"
+          aria-label="Spec input method"
+          className="flex gap-1 rounded-lg bg-slate-950/60 p-1"
         >
-          Try the Petstore example
-        </button>
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              onClick={() => switchTab(item.id)}
+              className={tabClass(tab === item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="p-3">
+          {tab === 'upload' ? (
+            <>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label="Upload spec file"
+                onClick={openFilePicker}
+                onKeyDown={onDropzoneKeyDown}
+                onDragEnter={onDragOver}
+                onDragOver={onDragOver}
+                onDragLeave={onDragLeave}
+                onDrop={onDrop}
+                className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-700 px-4 py-10 text-center transition hover:border-sky-500/60 hover:bg-slate-800/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+                  dragOver ? 'border-sky-400 bg-sky-500/10' : 'bg-slate-950/40'
+                }`}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-7 w-7 text-slate-500"
+                >
+                  <path d="M12 16V4m0 0 4 4m-4-4L8 8" />
+                  <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                </svg>
+                <p className="text-sm text-slate-300">
+                  Drop your{' '}
+                  <span className="font-medium text-slate-100">.json</span> or{' '}
+                  <span className="font-medium text-slate-100">.yaml</span> file
+                  here, or{' '}
+                  <span className="font-medium text-sky-400 underline underline-offset-2">
+                    click to browse
+                  </span>
+                </p>
+                <p className="text-[0.6875rem] text-slate-500">
+                  .json · .yaml · .yml — read locally, never uploaded
+                </p>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                aria-label="Spec file input"
+                accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
+                onChange={onFileChange}
+                disabled={loading}
+                className="sr-only"
+              />
+            </>
+          ) : null}
+
+          {tab === 'paste' ? (
+            <form className="flex flex-col gap-3" onSubmit={onPasteSubmit}>
+              <label htmlFor="spec-paste" className="sr-only">
+                Paste a spec
+              </label>
+              <textarea
+                id="spec-paste"
+                className={`${fieldClass} min-h-44 font-mono text-xs`}
+                value={paste}
+                onChange={(event) => setPaste(event.target.value)}
+                spellCheck={false}
+                placeholder="openapi: 3.0.3"
+                disabled={loading}
+              />
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className={primaryButtonClass}
+                  disabled={loading}
+                >
+                  Visualize Spec
+                </button>
+              </div>
+            </form>
+          ) : null}
+
+          {tab === 'url' ? (
+            <form className="flex flex-col gap-2" onSubmit={onUrlSubmit}>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <label htmlFor="spec-url" className="sr-only">
+                  Spec URL
+                </label>
+                <input
+                  id="spec-url"
+                  className={`${fieldClass} flex-1 font-mono text-xs`}
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://example.com/openapi.yaml"
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  disabled={loading}
+                />
+                <button
+                  type="submit"
+                  className={`${secondaryButtonClass} shrink-0`}
+                  disabled={loading}
+                >
+                  Load from URL
+                </button>
+              </div>
+              <p className="text-[0.6875rem] text-slate-500">
+                Fetched directly from your browser — the host must allow CORS.
+              </p>
+            </form>
+          ) : null}
+        </div>
       </div>
 
-      <div
-        onDragEnter={onDragOver}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-        className={`flex flex-col gap-3 rounded-xl border border-dashed px-4 py-6 ${
-          dragOver
-            ? 'border-sky-600 bg-sky-50 dark:border-sky-400 dark:bg-sky-500/10'
-            : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'
-        }`}
+      <button
+        type="button"
+        onClick={loadExample}
+        disabled={loading}
+        className="mt-4 text-xs text-slate-400 underline-offset-4 transition hover:text-sky-400 hover:underline disabled:opacity-60 dark:text-slate-500"
       >
-        <div>
-          <h2 className="text-base font-medium">File</h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Drop a <span className="font-medium">.json</span>,{' '}
-            <span className="font-medium">.yaml</span>, or{' '}
-            <span className="font-medium">.yml</span> file here, or choose one.
-          </p>
-        </div>
-        <label htmlFor="spec-file" className="text-sm font-medium">
-          Choose a file
-        </label>
-        <input
-          id="spec-file"
-          className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white disabled:opacity-60 dark:file:bg-slate-100 dark:file:text-slate-900"
-          type="file"
-          accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
-          onChange={onFileChange}
-          disabled={loading}
-        />
-      </div>
-
-      <form className="flex flex-col gap-3" onSubmit={onPasteSubmit}>
-        <div>
-          <label htmlFor="spec-paste" className="text-base font-medium">
-            Paste a spec
-          </label>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            JSON or YAML text.
-          </p>
-        </div>
-        <textarea
-          id="spec-paste"
-          className={`${fieldClass} min-h-40 font-mono`}
-          value={paste}
-          onChange={(event) => setPaste(event.target.value)}
-          spellCheck={false}
-          placeholder="openapi: 3.0.3"
-          disabled={loading}
-        />
-        <div>
-          <button type="submit" className={buttonClass} disabled={loading}>
-            Load pasted spec
-          </button>
-        </div>
-      </form>
-
-      <form className="flex flex-col gap-3" onSubmit={onUrlSubmit}>
-        <div>
-          <label htmlFor="spec-url" className="text-base font-medium">
-            Spec URL
-          </label>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            Fetched from your browser. Cross-origin hosts must allow CORS.
-          </p>
-        </div>
-        <input
-          id="spec-url"
-          className={fieldClass}
-          type="url"
-          inputMode="url"
-          placeholder="https://example.com/openapi.yaml"
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          disabled={loading}
-        />
-        <div>
-          <button type="submit" className={buttonClass} disabled={loading}>
-            Load from URL
-          </button>
-        </div>
-      </form>
+        Try the Petstore example
+      </button>
 
       {loading ? (
-        <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+        <p role="status" className="mt-3 text-xs text-slate-400">
           Loading spec…
         </p>
       ) : null}
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
+          className="mt-4 w-full rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-center text-sm text-rose-300"
         >
           {error}
         </p>
