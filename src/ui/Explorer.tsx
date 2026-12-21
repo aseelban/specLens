@@ -821,7 +821,13 @@ export function Explorer({
 
   return (
     <div className="flex h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <header className="flex shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+      <header className="sticky top-0 z-40 flex shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+        <img
+          src={`${import.meta.env.BASE_URL}logo.svg`}
+          alt=""
+          aria-hidden="true"
+          className="h-8 w-8 shrink-0"
+        />
         <div className="min-w-0">
           <h1 className="truncate text-base font-semibold tracking-tight">
             {model.info.title}

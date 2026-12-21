@@ -190,12 +190,12 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
     >
       <header className="flex flex-col items-center text-center">
         <div className="flex items-center gap-2">
-          <span
+          <img
+            src={`${import.meta.env.BASE_URL}logo.svg`}
+            alt=""
             aria-hidden="true"
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-sky-500 font-mono text-xs font-bold text-slate-950"
-          >
-            {'{}'}
-          </span>
+            className="h-7 w-7 shrink-0"
+          />
           <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50">
             SpecLens
           </span>

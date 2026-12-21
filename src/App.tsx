@@ -4,7 +4,7 @@ import { useAiSettings } from './ai/useAiSettings.ts'
 import type { ApiModel } from './core/model.ts'
 import { Explorer } from './ui/Explorer.tsx'
 import { InputScreen } from './ui/InputScreen.tsx'
-import { API_MODEL_QUERY_KEY } from './ui/queryClient.ts'
+import { API_MODEL_QUERY_KEY, localStoragePersister } from './ui/queryClient.ts'
 import { useSpecWorker } from './ui/useSpecWorker.ts'
 
 type LoadedSpec = {
@@ -68,11 +68,19 @@ export default function App() {
   }
 
   function loadDifferentSpec() {
+    // Stop the worker and forget the current spec everywhere: in-memory
+    // worker state, the query cache (model, diagram layouts, AI answers,
+    // UI state), and the persisted cache in localStorage — synchronously,
+    // so a reload cannot resurrect the old spec. This returns the app to
+    // the upload/home screen (model becomes null below).
+    //
+    // Deliberately preserved: BYOK AI settings (including a remembered
+    // key) and Free Local AI (loaded engine + `local_ai_enabled` flag) —
+    // those live outside the query cache and are not touched here.
     reset()
     setSource(null)
-    // Forget the cached spec, layouts, AI answers, and UI state so the next
-    // spec starts clean (and is not restored on reload).
     queryClient.clear()
+    void localStoragePersister.removeClient()
   }
 
   if (model) {

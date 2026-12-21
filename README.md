@@ -20,7 +20,7 @@ Node.js 22 or newer.
 
 ## GitHub Pages
 
-`vite.config.ts` sets `base` to `./`, so the built JS, CSS, and favicon resolve on a project site such as `https://<user>.github.io/<repo>/`. Publish the `dist/` directory.
+`vite.config.ts` sets `base` to `./`, so the built JS, CSS, and logo resolve on a project site such as `https://<user>.github.io/<repo>/`. Publish the `dist/` directory.
 
 ## Manual export checks
 
