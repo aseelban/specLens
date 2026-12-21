@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@plugin '@tailwindcss/typography';
 
 /* Class-based dark mode so the explorer's theme toggle can drive Tailwind and
    React Flow together. */

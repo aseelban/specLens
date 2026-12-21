@@ -426,13 +426,12 @@ export default function DiagramView({
 
   const fitViewSignature = `${mode}:${tag}:${focusSchema ?? ''}:${focusDepth}:${graph.nodes.length}`
 
+  // A single click only focuses the node: it stays selected, its linked
+  // nodes/edges stay highlighted, and everything else dims. It never
+  // navigates away from the diagram. Leaving for the endpoint page is an
+  // explicit action (the panel's "Open endpoint details" button, or a
+  // double-click below).
   const onNodeClick: NodeMouseHandler = (_event, node) => {
-    if (node.type === 'endpoint') {
-      const data = node.data as EndpointNodeData
-      onOpenEndpoint(data.endpointId)
-      return
-    }
-
     setSelectedNodeId(node.id)
   }
 

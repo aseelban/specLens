@@ -22,6 +22,7 @@ import type { AiSettings } from '../ai/settings.ts'
 import type { ApiEndpoint, ApiModel } from '../core/model.ts'
 import { ExportMenu } from './diagram/ExportMenu.tsx'
 import { LocalAiControls } from './LocalAiControls.tsx'
+import { MarkdownRenderer } from './MarkdownRenderer.tsx'
 import { MermaidDiagram } from './MermaidDiagram.tsx'
 import { modelCacheKey } from './modelKey.ts'
 import { hashString, usePersistedState } from './usePersistedState.ts'
@@ -548,8 +549,12 @@ export function AiPanel({
                 Cancel
               </button>
             </div>
-            <div className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
-              {output || '…'}
+            <div className="max-h-[28rem] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-4">
+              {output ? (
+                <MarkdownRenderer content={output} />
+              ) : (
+                <p className="text-sm text-slate-400">…</p>
+              )}
             </div>
           </div>
         ) : null}
@@ -629,8 +634,8 @@ export function AiPanel({
                 </ol>
               </>
             ) : (
-              <div className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
-                {displayOutput}
+              <div className="max-h-[32rem] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-4">
+                <MarkdownRenderer content={displayOutput} />
               </div>
             )}
 

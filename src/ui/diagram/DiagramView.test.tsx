@@ -13,16 +13,25 @@ vi.mock('./GraphCanvas.tsx', () => ({
   GraphCanvas: ({
     nodes,
     edges,
+    onNodeClick,
   }: {
     nodes: Array<{ id: string }>
     edges: unknown[]
+    onNodeClick?: (event: unknown, node: never) => void
   }) => (
     <div data-testid="graph">
       <p data-testid="graph-counts">
         {nodes.length} nodes / {edges.length} edges
       </p>
       {nodes.map((node) => (
-        <span key={node.id}>{node.id}</span>
+        <button
+          key={node.id}
+          type="button"
+          data-testid={`node-button-${node.id}`}
+          onClick={(event) => onNodeClick?.(event, node as never)}
+        >
+          {node.id}
+        </button>
       ))}
     </div>
   ),
@@ -38,14 +47,12 @@ async function loadModel(raw: string): Promise<ApiModel> {
 
 const model = await loadModel(petstore)
 
-function renderDiagramView() {
+function renderDiagramView(
+  onOpenEndpoint: (id: string) => void = () => undefined,
+) {
   return render(
     <QueryClientProvider client={createSpeclensQueryClient()}>
-      <DiagramView
-        model={model}
-        dark={false}
-        onOpenEndpoint={() => undefined}
-      />
+      <DiagramView model={model} dark={false} onOpenEndpoint={onOpenEndpoint} />
     </QueryClientProvider>,
   )
 }
@@ -111,5 +118,26 @@ describe('DiagramView', () => {
     expect(screen.getByTestId('graph-counts')).toHaveTextContent(
       '7 nodes / 4 edges',
     )
+  })
+
+  it('focuses an endpoint node on click instead of navigating away', async () => {
+    const user = userEvent.setup()
+    const onOpenEndpoint = vi.fn()
+    renderDiagramView(onOpenEndpoint)
+
+    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
+    await user.click(screen.getByTestId('node-button-endpoint:listPets'))
+
+    // Still on the diagram: the click only selected/focused the node.
+    expect(onOpenEndpoint).not.toHaveBeenCalled()
+    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
+      '7 nodes / 4 edges',
+    )
+
+    // Leaving for the endpoint page is an explicit panel action.
+    await user.click(
+      screen.getByRole('button', { name: 'Open endpoint details' }),
+    )
+    expect(onOpenEndpoint).toHaveBeenCalledWith('listPets')
   })
 })
