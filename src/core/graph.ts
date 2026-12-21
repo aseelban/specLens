@@ -876,7 +876,13 @@ export function searchGraphNodes(
 
     if (data.kind === 'schema') {
       parts.push(data.name, data.schemaKind, data.description ?? '')
-      for (const property of data.properties) parts.push(property.name)
+      // Include hidden ("+N more") fields so diagram search finds them too.
+      for (const property of [
+        ...data.properties,
+        ...(data.hiddenProperties ?? []),
+      ]) {
+        parts.push(property.name, property.type)
+      }
     } else if (data.kind === 'endpoint') {
       parts.push(
         data.path,

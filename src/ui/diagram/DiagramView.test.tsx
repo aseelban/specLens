@@ -85,7 +85,8 @@ describe('DiagramView', () => {
     })
 
     await user.type(search, 'PetStatus')
-    expect(screen.getByText('1 match')).toBeInTheDocument()
+    // Pet matches too: its hidden `status` property is typed PetStatus.
+    expect(screen.getByText('2 matches')).toBeInTheDocument()
 
     await user.clear(search)
     await user.selectOptions(

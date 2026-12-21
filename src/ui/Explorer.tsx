@@ -95,21 +95,43 @@ function nextEndpointIndex(
   return from
 }
 
+function normalizeSearchText(value: string): string {
+  return value.normalize('NFKC').toLowerCase()
+}
+
+/**
+ * Searchable text for an endpoint: path, summary, description,
+ * operationId, method, and tags. Deliberately NOT schema internals —
+ * matching deep fields (e.g. every endpoint transitively referencing a
+ * `refunded_amount` property) would make terms like "refund" match all.
+ */
+function endpointSearchText(endpoint: ApiEndpoint): string {
+  return normalizeSearchText(
+    [
+      endpoint.method,
+      endpoint.path,
+      endpoint.summary ?? '',
+      endpoint.description ?? '',
+      endpoint.operationId ?? '',
+      ...endpoint.tags,
+    ].join(' '),
+  )
+}
+
+/** Sidebar filtering only kicks in at 3+ trimmed characters. */
+const SIDEBAR_SEARCH_MIN_LENGTH = 3
+
 function buildSidebarRows(model: ApiModel, query: string): SidebarRow[] {
-  const needle = query.trim().toLowerCase()
+  const normalizedQuery = normalizeSearchText(query.trim())
+  // Below the threshold the full list stays visible while typing; at or
+  // above it we filter strictly — including down to an empty list. There
+  // is intentionally no fallback to all endpoints on zero matches.
+  const filtering = normalizedQuery.length >= SIDEBAR_SEARCH_MIN_LENGTH
   const groups = new Map<string, ApiEndpoint[]>()
 
   for (const endpoint of model.endpoints) {
-    if (needle) {
-      const haystack = [
-        endpoint.method,
-        endpoint.path,
-        endpoint.summary ?? '',
-        endpoint.operationId ?? '',
-      ]
-        .join(' ')
-        .toLowerCase()
-      if (!haystack.includes(needle)) continue
+    if (filtering && !endpointSearchText(endpoint).includes(normalizedQuery)) {
+      continue
     }
 
     const tag = endpoint.tags[0] ?? 'Untagged'
@@ -908,6 +930,12 @@ export function Explorer({
               {endpointCount.toLocaleString()} of{' '}
               {model.endpoints.length.toLocaleString()} endpoints
             </p>
+            {query.trim().length > 0 &&
+            query.trim().length < SIDEBAR_SEARCH_MIN_LENGTH ? (
+              <p className="mt-1 text-[0.6875rem] text-slate-400 dark:text-slate-500">
+                Type at least 3 characters to filter…
+              </p>
+            ) : null}
           </div>
 
           <div
@@ -930,7 +958,7 @@ export function Explorer({
           >
             {rows.length === 0 ? (
               <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-                No endpoints match “{query}”.
+                No endpoints found matching '{query.trim()}'
               </div>
             ) : (
               <FixedSizeList

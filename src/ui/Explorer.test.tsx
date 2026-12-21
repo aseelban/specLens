@@ -70,6 +70,73 @@ describe('Explorer', () => {
     ).toBeInTheDocument()
   })
 
+  it('filters endpoints by description too', async () => {
+    const user = userEvent.setup()
+    renderExplorer()
+
+    const search = screen.getByRole('searchbox', { name: /search endpoints/i })
+
+    // Only listPets carries this description text.
+    await user.type(search, 'Returns all pets from the system')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByText('1 of 4 endpoints')).toBeInTheDocument()
+
+    await user.clear(search)
+    await user.type(search, 'no-such-term-xyz')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    expect(screen.getByText('0 of 4 endpoints')).toBeInTheDocument()
+    expect(
+      screen.getByText("No endpoints found matching 'no-such-term-xyz'"),
+    ).toBeInTheDocument()
+  })
+
+  it('does not filter below 3 characters and shows the hint', async () => {
+    const user = userEvent.setup()
+    renderExplorer()
+
+    const search = screen.getByRole('searchbox', { name: /search endpoints/i })
+    await user.type(search, 'pe')
+
+    expect(screen.getAllByRole('option')).toHaveLength(4)
+    expect(screen.getByText('4 of 4 endpoints')).toBeInTheDocument()
+    expect(
+      screen.getByText('Type at least 3 characters to filter…'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows 0 results instead of falling back when nothing matches', async () => {
+    const user = userEvent.setup()
+    renderExplorer()
+
+    const search = screen.getByRole('searchbox', { name: /search endpoints/i })
+    await user.type(search, 'bjf')
+
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    expect(screen.getByText('0 of 4 endpoints')).toBeInTheDocument()
+    expect(
+      screen.getByText("No endpoints found matching 'bjf'"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Type at least 3 characters to filter…'),
+    ).toBeNull()
+  })
+
+  it('matches method, path, summary, and operationId precisely', async () => {
+    const user = userEvent.setup()
+    renderExplorer()
+
+    const search = screen.getByRole('searchbox', { name: /search endpoints/i })
+
+    // `delete` matches only deletePet (method + operationId + summary),
+    // not every endpoint that merely references a Pet-related schema.
+    await user.type(search, 'delete')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByText('1 of 4 endpoints')).toBeInTheDocument()
+    expect(
+      screen.getByRole('option', { name: /delete a pet/i }),
+    ).toBeInTheDocument()
+  })
+
   it('renders endpoint details with parameters, request body, and responses', async () => {
     const user = userEvent.setup()
     renderExplorer()
@@ -129,7 +196,10 @@ describe('Explorer', () => {
     )
 
     expect(screen.queryAllByRole('option')).toHaveLength(0)
-    expect(screen.getByText(/no endpoints match/i)).toBeInTheDocument()
+    expect(
+      screen.getByText("No endpoints found matching 'does-not-exist'"),
+    ).toBeInTheDocument()
+    expect(screen.getByText('0 of 4 endpoints')).toBeInTheDocument()
     expect(
       screen.getByRole('heading', { name: 'No endpoint selected' }),
     ).toBeInTheDocument()

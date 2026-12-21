@@ -396,7 +396,9 @@ describe('interaction helpers', () => {
   it('finds nodes by label, path, and property name', () => {
     const graph = buildSchemaGraph(petstore)
 
+    // Pet matches too: its `status` property is typed PetStatus.
     expect([...searchGraphNodes(graph.nodes, 'PetStatus')]).toEqual([
+      'schema:Pet',
       'schema:PetStatus',
     ])
     expect([...searchGraphNodes(graph.nodes, 'code')]).toEqual(['schema:Error'])
@@ -406,6 +408,21 @@ describe('interaction helpers', () => {
       'endpoint:listPets',
     ])
     expect(searchGraphNodes(map.nodes, '   ').size).toBe(0)
+  })
+
+  it('finds schema nodes by hidden ("+more") property names', () => {
+    const graph = buildSchemaGraph(petstore, { maxProperties: 1 })
+    const pet = graph.nodes.find((node) => node.data.name === 'Pet')
+    expect(pet?.data.properties.map((property) => property.name)).toEqual([
+      'id',
+    ])
+
+    // `status` is beyond the 1-property preview but still searchable
+    // (PetStatus matches by its own name as well).
+    expect([...searchGraphNodes(graph.nodes, 'status')]).toEqual([
+      'schema:Pet',
+      'schema:PetStatus',
+    ])
   })
 
   it('exposes schema adjacency in both directions', () => {
