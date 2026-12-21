@@ -8,7 +8,7 @@ export function EndpointNode({ data, selected }: NodeProps<EndpointGraphNode>) {
   return (
     <div
       className={`flex h-full w-full flex-col justify-center rounded-lg border border-l-4 px-2.5 py-1.5 ${methodCardClass[data.method]} ${
-        selected ? 'ring-2 ring-sky-500/60' : ''
+        selected ? 'ring-2 ring-sky-400' : ''
       }`}
     >
       <Handle

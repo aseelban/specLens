@@ -18,7 +18,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
     <div
       className={`flex h-full w-full flex-col overflow-hidden rounded-xl border bg-white px-3 py-2 shadow-sm transition-colors dark:bg-slate-900 ${
         selected
-          ? 'border-sky-500 ring-2 ring-sky-500/30'
+          ? 'border-sky-400 ring-2 ring-sky-400'
           : 'border-slate-200 dark:border-slate-700'
       }`}
     >

@@ -130,7 +130,7 @@ function SelectedNodePanel({
   return (
     <aside
       aria-label="Selected diagram node"
-      className="absolute right-3 top-3 z-10 w-64 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
+      className="absolute right-3 top-12 z-10 w-64 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -346,8 +346,9 @@ export default function DiagramView({
     // empty result set (everything dims), never a fallback to all nodes.
     if (searchActive) return matches
 
+    // Focus mode: only the selected node and its direct neighbors stay lit.
     const connected = selectedNode
-      ? getConnectedNodeIds(graph.nodes, graph.edges, selectedNode.id, 2)
+      ? getConnectedNodeIds(graph.nodes, graph.edges, selectedNode.id, 1)
       : new Set<string>()
 
     return connected.size > 0 ? connected : null
@@ -378,8 +379,8 @@ export default function DiagramView({
             },
             style: {
               ...node.style,
-              opacity: dim ? 0.2 : 1,
-              transition: 'opacity 150ms ease',
+              opacity: dim ? 0.35 : 1,
+              transition: 'opacity 200ms ease',
             },
           }
         }
@@ -389,8 +390,8 @@ export default function DiagramView({
           selected: node.id === selectedNodeId,
           style: {
             ...node.style,
-            opacity: dim ? 0.2 : 1,
-            transition: 'opacity 150ms ease',
+            opacity: dim ? 0.35 : 1,
+            transition: 'opacity 200ms ease',
           },
         }
       }),
@@ -399,45 +400,63 @@ export default function DiagramView({
     [graph.nodes, highlighted, selectedNodeId, expandedSchemaSet],
   )
 
-  const displayEdges = useMemo(
-    () =>
-      graph.edges.map((edge) => {
+  const displayEdges = useMemo(() => {
+    // Strict focus isolation: while a node is focused (and no search is
+    // active), only its direct edges render; all others are hidden.
+    const focusedId = searchActive ? null : selectedNodeId
+
+    return graph.edges.map((edge) => {
+      const method = edge.data?.kind === 'uses' ? edge.data.method : undefined
+      const isDirectlyConnected =
+        focusedId !== null &&
+        (edge.source === focusedId || edge.target === focusedId)
+
+      let opacity: number
+      if (focusedId !== null) {
+        opacity = isDirectlyConnected ? 1 : 0
+      } else if (searchActive) {
         const dim =
           highlighted !== null &&
           !(highlighted.has(edge.source) && highlighted.has(edge.target))
-        const method = edge.data?.kind === 'uses' ? edge.data.method : undefined
+        opacity = dim ? 0.08 : 1
+      } else {
+        // Default overview: every edge present but subtle.
+        opacity = 0.25
+      }
 
-        return {
-          ...edge,
-          style: {
-            ...(method
-              ? { stroke: methodAccent[method], strokeWidth: 1.5 }
-              : {}),
-            ...edge.style,
-            opacity: dim ? 0.08 : 1,
-          },
-          labelStyle: {
-            fill: dark ? '#cbd5e1' : '#475569',
-            fontSize: 10,
-          },
-          labelBgStyle: {
-            fill: dark ? '#0f172a' : '#ffffff',
-            fillOpacity: 0.88,
-          },
-        }
-      }),
-    [graph.edges, highlighted, dark],
-  )
+      const pointerEvents: 'none' | 'auto' = opacity === 0 ? 'none' : 'auto'
+
+      return {
+        ...edge,
+        style: {
+          ...(method ? { stroke: methodAccent[method], strokeWidth: 1.5 } : {}),
+          ...edge.style,
+          ...(isDirectlyConnected ? { strokeWidth: 2.5 } : {}),
+          opacity,
+          pointerEvents,
+        },
+        labelStyle: {
+          fill: dark ? '#cbd5e1' : '#475569',
+          fontSize: 10,
+          opacity,
+        },
+        labelBgStyle: {
+          fill: dark ? '#0f172a' : '#ffffff',
+          fillOpacity: 0.88 * opacity,
+        },
+      }
+    })
+  }, [graph.edges, highlighted, dark, searchActive, selectedNodeId])
 
   const fitViewSignature = `${mode}:${tag}:${focusSchema ?? ''}:${focusDepth}:${graph.nodes.length}`
 
-  // A single click only focuses the node: it stays selected, its linked
-  // nodes/edges stay highlighted, and everything else dims. It never
-  // navigates away from the diagram. Leaving for the endpoint page is an
-  // explicit action (the panel's "Open endpoint details" button, or a
-  // double-click below).
+  // Click focuses a node (only its direct relations stay lit); clicking
+  // the same node again toggles the focus off and restores the overview.
+  // It never navigates away from the diagram — leaving for the endpoint
+  // page is an explicit action (the panel's "Open endpoint details"
+  // button, or a double-click below). Pane clicks also clear the focus.
   const onNodeClick: NodeMouseHandler = (_event, node) => {
-    setSelectedNodeId(node.id)
+    setSelectedNodeId((previous) => (previous === node.id ? null : node.id))
   }
 
   const onNodeDoubleClick: NodeMouseHandler = (_event, node) => {
@@ -471,6 +490,14 @@ export default function DiagramView({
   }
 
   const selectedData = selectedNode?.data
+
+  const selectedLabel = selectedData
+    ? selectedData.kind === 'endpoint'
+      ? `${selectedData.method.toUpperCase()} ${selectedData.path}`
+      : selectedData.kind === 'tag'
+        ? `Tag · ${selectedData.name}`
+        : `Schema · ${selectedData.name}`
+    : ''
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
@@ -729,6 +756,22 @@ export default function DiagramView({
         ) : null}
 
         <Legend mode={mode} />
+
+        {selectedNodeId ? (
+          <div className="absolute right-3 top-3 z-20 flex max-w-[min(20rem,calc(100%-1.5rem))] items-center gap-2 rounded-full border border-sky-300 bg-white/95 py-1 pl-3 pr-1 text-xs shadow-md backdrop-blur dark:border-sky-500/40 dark:bg-slate-900/95">
+            <span className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-200">
+              Focusing: <code className="font-mono">{selectedLabel}</code>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedNodeId(null)}
+              aria-label="Clear focus"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500 px-2 py-0.5 text-[0.625rem] font-semibold text-slate-950 hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-400"
+            >
+              Clear ✕
+            </button>
+          </div>
+        ) : null}
 
         {selectedData ? (
           <SelectedNodePanel

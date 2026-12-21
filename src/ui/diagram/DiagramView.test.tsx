@@ -14,21 +14,29 @@ vi.mock('./GraphCanvas.tsx', () => ({
     nodes,
     edges,
     onNodeClick,
+    onPaneClick,
   }: {
     nodes: Array<{ id: string }>
-    edges: unknown[]
+    edges: Array<{ style?: { opacity?: number } }>
     onNodeClick?: (event: unknown, node: never) => void
+    onPaneClick?: () => void
   }) => (
-    <div data-testid="graph">
+    <div data-testid="graph" onClick={() => onPaneClick?.()}>
       <p data-testid="graph-counts">
         {nodes.length} nodes / {edges.length} edges
+      </p>
+      <p data-testid="visible-edges">
+        {edges.filter((edge) => (edge.style?.opacity ?? 1) > 0).length}
       </p>
       {nodes.map((node) => (
         <button
           key={node.id}
           type="button"
           data-testid={`node-button-${node.id}`}
-          onClick={(event) => onNodeClick?.(event, node as never)}
+          onClick={(event) => {
+            event.stopPropagation()
+            onNodeClick?.(event, node as never)
+          }}
         >
           {node.id}
         </button>
@@ -104,6 +112,31 @@ describe('DiagramView', () => {
     expect(screen.getByTestId('graph-counts')).toHaveTextContent(
       '3 nodes / 1 edges',
     )
+  })
+
+  it('focuses an endpoint on click, clears on second click or pane click', async () => {
+    const user = userEvent.setup()
+    renderDiagramView()
+
+    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
+    expect(screen.getByTestId('visible-edges')).toHaveTextContent('4')
+    expect(screen.queryByText(/Focusing:/)).not.toBeInTheDocument()
+
+    const node = screen.getByTestId('node-button-endpoint:listPets')
+    await user.click(node)
+    expect(screen.getByText(/Focusing:/)).toBeInTheDocument()
+    expect(
+      Number(screen.getByTestId('visible-edges').textContent),
+    ).toBeLessThan(4)
+
+    await user.click(node)
+    expect(screen.queryByText(/Focusing:/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('visible-edges')).toHaveTextContent('4')
+
+    await user.click(node)
+    expect(screen.getByText(/Focusing:/)).toBeInTheDocument()
+    await user.click(screen.getByTestId('graph'))
+    expect(screen.queryByText(/Focusing:/)).not.toBeInTheDocument()
   })
 
   it('does not filter below 3 characters and reports 0 matches', async () => {
