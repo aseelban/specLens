@@ -11,6 +11,8 @@ import { buildModel } from '../core/buildModel.ts'
 import { buildDiagramGraph } from '../core/diagram.ts'
 import type { ApiModel } from '../core/model.ts'
 import { parseSpec } from '../core/parse.ts'
+import { resolveSpecInput, type SpecInput } from '../core/import/loadSpec.ts'
+import { createRemoteLoader } from '../core/refs/remoteFetch.ts'
 import {
   isWorkerRequest,
   type WorkerEndpointContextRequest,
@@ -74,7 +76,22 @@ async function handleLoad(request: WorkerLoadRequest): Promise<void> {
   try {
     report('parse', 2, 'Reading the document…')
 
-    const parsed = await parseSpec(request.raw, (event) => {
+    const input: SpecInput = request.archive
+      ? { archive: new Uint8Array(request.archive) }
+      : request.files && request.files.length > 0
+        ? request.files
+        : request.raw
+
+    const resolved = await resolveSpecInput(input, {
+      fetchRemote: createRemoteLoader(),
+    })
+    if (!isCurrent()) return
+    if (!resolved.ok) {
+      post({ type: 'load-result', id, ok: false, errors: resolved.errors })
+      return
+    }
+
+    const parsed = await parseSpec(resolved.raw, (event) => {
       // Parse progress is 0..1; reserve 3..58% of the load for it.
       report('parse', 3 + event.progress * 55, event.message)
     })

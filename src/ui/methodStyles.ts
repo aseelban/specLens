@@ -2,6 +2,7 @@ import type { HttpMethod } from '../core/model.ts'
 
 export const HTTP_METHODS: readonly HttpMethod[] = [
   'get',
+  'query',
   'post',
   'put',
   'patch',
@@ -14,6 +15,9 @@ export const HTTP_METHODS: readonly HttpMethod[] = [
 /** Tailwind classes for method badges. Kept as full strings so Tailwind sees them. */
 export const methodBadgeClass: Record<HttpMethod, string> = {
   get: 'bg-emerald-100 text-emerald-800 ring-1 ring-inset ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/30',
+
+  query:
+    'bg-fuchsia-100 text-fuchsia-800 ring-1 ring-inset ring-fuchsia-600/20 dark:bg-fuchsia-500/15 dark:text-fuchsia-300 dark:ring-fuchsia-400/30',
   post: 'bg-sky-100 text-sky-800 ring-1 ring-inset ring-sky-600/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/30',
   put: 'bg-amber-100 text-amber-900 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/30',
   patch:
@@ -30,6 +34,7 @@ export const methodBadgeClass: Record<HttpMethod, string> = {
 /** Accent colours used by diagram edges and node borders. */
 export const methodAccent: Record<HttpMethod, string> = {
   get: '#059669',
+  query: '#c026d3',
   post: '#0284c7',
   put: '#d97706',
   patch: '#ea580c',
@@ -42,6 +47,9 @@ export const methodAccent: Record<HttpMethod, string> = {
 /** Subtle surface classes for endpoint cards in the diagram. */
 export const methodCardClass: Record<HttpMethod, string> = {
   get: 'border-emerald-300 bg-emerald-50/80 dark:border-emerald-500/40 dark:bg-emerald-500/10',
+
+  query:
+    'border-fuchsia-300 bg-fuchsia-50/80 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/10',
   post: 'border-sky-300 bg-sky-50/80 dark:border-sky-500/40 dark:bg-sky-500/10',
   put: 'border-amber-300 bg-amber-50/80 dark:border-amber-500/40 dark:bg-amber-500/10',
   patch:

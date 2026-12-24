@@ -4,6 +4,10 @@ import type {
   DiagramGraphResult,
 } from '../core/diagram.ts'
 import type { ApiModel } from '../core/model.ts'
+import type { SpecFileInput } from '../core/refs/bundleFiles.ts'
+
+/** A ZIP archive is sent as its own buffer so it is transferred, not copied. */
+export type SpecLoadInput = string | SpecFileInput[] | { archive: ArrayBuffer }
 import type { ParseError } from '../core/parse.ts'
 import {
   isWorkerResponse,
@@ -29,7 +33,7 @@ export type SpecWorkerLayout = (
 
 export type UseSpecWorkerResult = {
   /** Parse, validate, and build a model in the worker. Cancels any older load. */
-  load: (raw: string) => void
+  load: (input: SpecLoadInput) => void
   /** Stop the worker and return to the empty state. */
   reset: () => void
   status: SpecWorkerStatus
@@ -176,7 +180,7 @@ export function useSpecWorker(): UseSpecWorkerResult {
   }, [])
 
   const load = useCallback(
-    (raw: string) => {
+    (input: SpecLoadInput) => {
       disposeWorker()
 
       const id = requestCounter.current + 1
@@ -265,8 +269,26 @@ export function useSpecWorker(): UseSpecWorkerResult {
         setStatus('error')
       }
 
-      const request: WorkerLoadRequest = { type: 'load', id, raw }
-      worker.postMessage(request)
+      if (typeof input === 'string') {
+        const request: WorkerLoadRequest = { type: 'load', id, raw: input }
+        worker.postMessage(request)
+      } else if (Array.isArray(input)) {
+        const request: WorkerLoadRequest = {
+          type: 'load',
+          id,
+          raw: '',
+          files: input,
+        }
+        worker.postMessage(request)
+      } else {
+        const request: WorkerLoadRequest = {
+          type: 'load',
+          id,
+          raw: '',
+          archive: input.archive,
+        }
+        worker.postMessage(request, [input.archive])
+      }
     },
     [disposeWorker, handleMessage],
   )

@@ -6,12 +6,23 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
+import type { SpecFileInput } from '../core/refs/bundleFiles.ts'
 import petstoreSpec from '../../tests/fixtures/petstore.yaml?raw'
 
 const SPEC_FILE = /\.(json|ya?ml)$/i
+const ARCHIVE_FILE = /\.zip$/i
 
 type InputScreenProps = {
   onSpecLoaded: (rawText: string, sourceName: string) => void
+  onSpecFilesLoaded: (files: SpecFileInput[], sourceName: string) => void
+  onArchiveLoaded: (bytes: ArrayBuffer, sourceName: string) => void
+}
+
+function relativePathOf(file: File): string {
+  return (
+    (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+    file.name
+  )
 }
 
 type InputTab = 'upload' | 'paste' | 'url'
@@ -52,7 +63,11 @@ function tabClass(selected: boolean): string {
   }`
 }
 
-export function InputScreen({ onSpecLoaded }: InputScreenProps) {
+export function InputScreen({
+  onSpecLoaded,
+  onSpecFilesLoaded,
+  onArchiveLoaded,
+}: InputScreenProps) {
   const [tab, setTab] = useState<InputTab>('upload')
   const [paste, setPaste] = useState('')
   const [url, setUrl] = useState('')
@@ -87,11 +102,74 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
     }
   }
 
+  async function loadFiles(list: File[]) {
+    const archive = list.find((file) => ARCHIVE_FILE.test(file.name))
+    if (archive) {
+      if (list.length > 1) {
+        setError(
+          'Upload a ZIP archive by itself, not together with other files.',
+        )
+        return
+      }
+      setError(null)
+      setLoading(true)
+      try {
+        onArchiveLoaded(await archive.arrayBuffer(), archive.name)
+      } catch {
+        setError(
+          'Could not read that ZIP archive. Try again or upload the files instead.',
+        )
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
+
+    if (list.length === 1) {
+      await loadFile(list[0]!)
+      return
+    }
+
+    const invalid = list.find((file) => !isSpecFile(file))
+    if (invalid) {
+      setError(
+        `"${invalid.name}" is not a .json, .yaml, or .yml file. Select only the spec files.`,
+      )
+      return
+    }
+
+    setError(null)
+    setLoading(true)
+    try {
+      const inputs = await Promise.all(
+        list.map(async (file) => ({
+          path: relativePathOf(file),
+          text: await file.text(),
+        })),
+      )
+      const empty = inputs.find((input) => !input.text.trim())
+      if (empty) {
+        setError(`"${empty.path}" is empty. Remove it and try again.`)
+        return
+      }
+      onSpecFilesLoaded(
+        inputs,
+        `${inputs[0]!.path} + ${inputs.length - 1} more`,
+      )
+    } catch {
+      setError(
+        'Could not read those files. Try again or paste the spec instead.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
+    const files = Array.from(event.target.files ?? [])
     // Allow picking the same file again after a failed read.
     event.target.value = ''
-    if (file) void loadFile(file)
+    if (files.length > 0) void loadFiles(files)
   }
 
   function openFilePicker() {
@@ -111,12 +189,12 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault()
     setDragOver(false)
-    const file = event.dataTransfer.files[0]
-    if (!file) {
+    const files = Array.from(event.dataTransfer.files)
+    if (files.length === 0) {
       setError('Drop a .json, .yaml, or .yml file, or paste the spec instead.')
       return
     }
-    void loadFile(file)
+    void loadFiles(files)
   }
 
   function onDropzoneKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -161,7 +239,7 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
         )
         return
       }
-      onSpecLoaded(text, sourceNameFromUrl(target))
+      onSpecFilesLoaded([{ path: target, text }], sourceNameFromUrl(target))
     } catch {
       // fetch throws TypeError for CORS failures and most network errors.
       setError(
@@ -273,14 +351,15 @@ export function InputScreen({ onSpecLoaded }: InputScreenProps) {
                   </span>
                 </p>
                 <p className="text-[0.6875rem] text-slate-500">
-                  .json · .yaml · .yml — read locally, never uploaded
+                  .json · .yaml · .yml · .zip — read locally, never uploaded
                 </p>
               </div>
               <input
                 ref={fileInputRef}
                 type="file"
+                multiple
                 aria-label="Spec file input"
-                accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
+                accept=".json,.yaml,.yml,.zip,application/json,application/yaml,text/yaml,application/zip"
                 onChange={onFileChange}
                 disabled={loading}
                 className="sr-only"

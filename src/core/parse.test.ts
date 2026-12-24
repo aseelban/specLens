@@ -6,6 +6,7 @@ import missingRequired from '../../tests/fixtures/missing-required.yaml?raw'
 import petstore2 from '../../tests/fixtures/petstore-2.0.yaml?raw'
 import petstore3 from '../../tests/fixtures/petstore-3.0.yaml?raw'
 import petstoreExample from '../../tests/fixtures/petstore.yaml?raw'
+import { buildModel } from './buildModel.ts'
 import { parseSpec } from './parse.ts'
 
 function messages(result: Awaited<ReturnType<typeof parseSpec>>): string {
@@ -193,5 +194,63 @@ describe('parseSpec', () => {
 
     expect(result.ok).toBe(false)
     expect(messages(result)).toMatch(/Could not detect the spec version/)
+  })
+})
+
+describe('OpenAPI 3.2 support', () => {
+  function document(
+    openapi: string,
+    extra: Record<string, unknown> = {},
+  ): string {
+    return JSON.stringify({
+      openapi,
+      info: { title: 'Versioned', version: '1.0.0' },
+      paths: {
+        '/items': { get: { responses: { '200': { description: 'ok' } } } },
+      },
+      ...extra,
+    })
+  }
+
+  it.each(['3.2.0', '3.2.1'])('accepts openapi %s', async (version) => {
+    const result = await parseSpec(document(version))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.version).toBe('3.2')
+    expect(result.sourceVersion).toBe('3.2')
+  })
+
+  it('accepts 3.2 documents that use the query method and additionalOperations', async () => {
+    const result = await parseSpec(
+      JSON.stringify({
+        openapi: '3.2.0',
+        info: { title: 'Search', version: '1.0.0' },
+        paths: {
+          '/search': {
+            query: {
+              responses: { '200': { description: 'results' } },
+            },
+            additionalOperations: {
+              PROPFIND: {
+                responses: { '207': { description: 'multi-status' } },
+              },
+            },
+          },
+        },
+      }),
+    )
+    expect(messages(result)).not.toMatch(/Unsupported|must have|invalid/i)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const model = buildModel(result.spec)
+    expect(
+      model.endpoints.map((endpoint) => `${endpoint.method} ${endpoint.path}`),
+    ).toEqual(['query /search'])
+  })
+
+  it('still rejects versions newer than 3.2', async () => {
+    const result = await parseSpec(document('3.3.0'))
+    expect(result.ok).toBe(false)
+    expect(messages(result)).toMatch(/Unsupported OpenAPI version "3\.3\.0"/)
   })
 })

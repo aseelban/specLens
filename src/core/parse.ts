@@ -8,16 +8,20 @@ import { load as loadYaml, YAMLException } from 'js-yaml'
 export type SpecFormat = 'json' | 'yaml'
 
 /** Version as written in the source document. */
-export type SourceVersion = '2.0' | '3.0' | '3.1'
+export type SourceVersion = '2.0' | '3.0' | '3.1' | '3.2'
 
 /** Version the app normalizes everything to. */
-export type OpenApiVersion = '3.0' | '3.1'
+export type OpenApiVersion = '3.0' | '3.1' | '3.2'
+
+export type ParseErrorKind = 'invalid' | 'unsupported' | 'unresolved'
 
 export interface ParseError {
   /** Human-readable explanation of what is wrong. */
   message: string
   /** JSON Pointer (or `$` for the document root) to the offending value. */
   path: string
+  /** invalid: malformed spec; unsupported: valid but not handled; unresolved: a $ref target could not be loaded. */
+  kind?: ParseErrorKind
 }
 
 /**
@@ -227,7 +231,7 @@ function unsupportedVersion(value: string, field: string): VersionDetection {
   return {
     ok: false,
     error: {
-      message: `Unsupported OpenAPI version "${value}" in "${field}". SpecLens supports Swagger 2.0, OpenAPI 3.0 and OpenAPI 3.1.`,
+      message: `Unsupported OpenAPI version "${value}" in "${field}". SpecLens supports Swagger 2.0 and OpenAPI 3.0, 3.1 and 3.2.`,
       path: `#/${field}`,
     },
   }
@@ -245,6 +249,7 @@ function detectVersion(doc: UnknownObject): VersionDetection {
     const minor = Number(match[1])
     if (minor === 0) return { ok: true, source: '3.0', target: '3.0' }
     if (minor === 1) return { ok: true, source: '3.1', target: '3.1' }
+    if (minor === 2) return { ok: true, source: '3.2', target: '3.2' }
     return unsupportedVersion(value, 'openapi')
   }
 
@@ -266,7 +271,7 @@ function detectVersion(doc: UnknownObject): VersionDetection {
     ok: false,
     error: {
       message:
-        'Could not detect the spec version. Add a top-level "openapi" field (OpenAPI 3.0 or 3.1) or "swagger" field ("2.0").',
+        'Could not detect the spec version. Add a top-level "openapi" field (OpenAPI 3.0, 3.1 or 3.2) or "swagger" field ("2.0").',
       path: '$',
     },
   }
@@ -306,7 +311,8 @@ function validateRequiredFields(
   const paths = doc.paths
   const hasPaths = isObject(paths)
   // OpenAPI 3.1 allows webhooks-only documents.
-  const hasWebhooks = source === '3.1' && isObject(doc.webhooks)
+  const hasWebhooks =
+    source !== '3.0' && source !== '2.0' && isObject(doc.webhooks)
   if (!hasPaths && !hasWebhooks) {
     errors.push({
       message:

@@ -7,7 +7,15 @@
  */
 
 export type HttpMethod =
-  'get' | 'post' | 'put' | 'patch' | 'delete' | 'options' | 'head' | 'trace'
+  | 'get'
+  | 'query'
+  | 'post'
+  | 'put'
+  | 'patch'
+  | 'delete'
+  | 'options'
+  | 'head'
+  | 'trace'
 
 export type ParameterLocation = 'path' | 'query' | 'header' | 'cookie'
 

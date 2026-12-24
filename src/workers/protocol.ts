@@ -11,11 +11,16 @@ import type {
 } from '../core/diagram.ts'
 import type { ApiModel } from '../core/model.ts'
 import type { ParseError } from '../core/parse.ts'
+import type { SpecFileInput } from '../core/refs/bundleFiles.ts'
 
 export type WorkerLoadRequest = {
   type: 'load'
   id: number
   raw: string
+  /** Uploaded files (or a single URL-fetched document); `raw` is then unused. */
+  files?: SpecFileInput[]
+  /** ZIP archive bytes of spec files; `raw` and `files` are then unused. */
+  archive?: ArrayBuffer
 }
 
 export type WorkerLayoutRequest = {

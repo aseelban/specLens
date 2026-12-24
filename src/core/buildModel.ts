@@ -35,6 +35,7 @@ type UnknownObject = Record<string, unknown>
 /** Canonical method order so the generated endpoints are deterministic. */
 const HTTP_METHODS: readonly HttpMethod[] = [
   'get',
+  'query',
   'post',
   'put',
   'patch',

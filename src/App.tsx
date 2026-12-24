@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAiSettings } from './ai/useAiSettings.ts'
 import type { ApiModel } from './core/model.ts'
 import { Explorer } from './ui/Explorer.tsx'
+import type { SpecFileInput } from './core/refs/bundleFiles.ts'
 import { InputScreen } from './ui/InputScreen.tsx'
 import { API_MODEL_QUERY_KEY, localStoragePersister } from './ui/queryClient.ts'
 import { useSpecWorker } from './ui/useSpecWorker.ts'
@@ -11,6 +12,12 @@ type LoadedSpec = {
   rawText: string
   sourceName: string
 }
+
+const ERROR_KIND_LABEL = {
+  invalid: 'Invalid specification',
+  unsupported: 'Not supported yet',
+  unresolved: 'Missing reference',
+} as const
 
 function initialDarkMode(): boolean {
   if (typeof window === 'undefined') return false
@@ -65,6 +72,16 @@ export default function App() {
   function loadSpec(rawText: string, sourceName: string) {
     setSource({ rawText, sourceName })
     load(rawText)
+  }
+
+  function loadSpecFiles(files: SpecFileInput[], sourceName: string) {
+    setSource({ rawText: files[0]?.text ?? '', sourceName })
+    load(files)
+  }
+
+  function loadSpecArchive(bytes: ArrayBuffer, sourceName: string) {
+    setSource({ rawText: '', sourceName })
+    load({ archive: bytes })
   }
 
   function loadDifferentSpec() {
@@ -176,6 +193,11 @@ export default function App() {
                 key={`${issue.path}-${index}`}
                 className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
               >
+                {issue.kind ? (
+                  <p className="mb-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide opacity-75">
+                    {ERROR_KIND_LABEL[issue.kind]}
+                  </p>
+                ) : null}
                 <p>{issue.message}</p>
                 {issue.path ? (
                   <code className="mt-1 block break-all font-mono text-[0.6875rem] opacity-75">
@@ -201,6 +223,8 @@ export default function App() {
           onSpecLoaded={(rawText, sourceName) => {
             loadSpec(rawText, sourceName)
           }}
+          onSpecFilesLoaded={loadSpecFiles}
+          onArchiveLoaded={loadSpecArchive}
         />
       )}
     </div>
