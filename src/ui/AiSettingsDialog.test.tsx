@@ -2,7 +2,14 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AI_SETTINGS } from '../ai/settings.ts'
+import { getProviderOption } from '../ai/providers.ts'
 import { AiSettingsDialog } from './AiSettingsDialog.tsx'
+
+const BYOK_SETTINGS = {
+  ...DEFAULT_AI_SETTINGS,
+  providerId: 'anthropic' as const,
+  model: getProviderOption('anthropic')!.defaultModel,
+}
 
 function renderDialog() {
   const onClose = vi.fn()
@@ -12,7 +19,7 @@ function renderDialog() {
   render(
     <AiSettingsDialog
       open
-      settings={DEFAULT_AI_SETTINGS}
+      settings={BYOK_SETTINGS}
       onClose={onClose}
       onSave={onSave}
       onClearKey={onClearKey}

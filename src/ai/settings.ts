@@ -6,6 +6,7 @@
  * accept an optional Storage so they can be tested without a browser.
  */
 
+import { LOCAL_MODEL_ID } from './models.ts'
 import {
   AI_PROVIDER_OPTIONS,
   getProviderOption,
@@ -23,15 +24,15 @@ export type AiSettings = {
 
 export const AI_SETTINGS_STORAGE_KEY = 'speclens.ai.settings.v1'
 
-// Default to a BYOK provider; Free Local AI is opt-in from the mode switcher.
+// Default to Free Local AI (no key); users can switch to a BYOK provider.
 const DEFAULT_PROVIDER =
-  AI_PROVIDER_OPTIONS.find((option) => option.id === 'anthropic') ??
+  AI_PROVIDER_OPTIONS.find((option) => option.id === 'local') ??
   AI_PROVIDER_OPTIONS[0]!
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   providerId: DEFAULT_PROVIDER.id,
   apiKey: '',
-  model: DEFAULT_PROVIDER.defaultModel,
+  model: LOCAL_MODEL_ID,
   baseUrl: '',
   remember: false,
 }
