@@ -49,10 +49,25 @@ export const worker = {
 
 export const input = {
   appName: 'SpecLens',
-  localOpenSource: 'Local & Open Source',
-  heroHeading: 'Understand any OpenAPI spec in seconds',
+  githubLabel: 'GitHub',
+  heroHeading: 'Turn complex OpenAPI specs into visual clarity',
   heroDescription:
-    'Visualize schemas and get plain-English endpoint explanations—100% in your browser.',
+    'Explore interactive schema diagrams and clear AI-powered explanations for developers and business teams, open-source and fully browser-based.',
+  capabilities: {
+    clientSide: {
+      title: '100% Client-Side',
+      description: 'Specs are parsed and visualized entirely in your browser.',
+    },
+    localAi: {
+      title: 'Browser Local AI',
+      description: 'Run AI explanations privately on your device with WebGPU.',
+    },
+    byok: {
+      title: 'Bring Your Own Key',
+      description:
+        'Use Anthropic, OpenAI, Gemini, OpenRouter, or your own endpoint.',
+    },
+  },
   inputMethodLabel: 'Spec input method',
   tabs: {
     upload: 'Upload File',
@@ -67,7 +82,7 @@ export const input = {
     yamlExtension: '.yaml',
     dropSuffix: 'file here, or',
     clickToBrowse: 'click to browse',
-    formatsHint: '.json · .yaml · .yml · .zip — read locally, never uploaded',
+    formatsHint: '.json · .yaml · .yml — read locally, never uploaded',
     fileInputLabel: 'Spec file input',
   },
   paste: {

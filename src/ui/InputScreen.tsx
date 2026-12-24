@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
+import { Cpu, KeyRound, ShieldCheck } from 'lucide-react'
 import type { SpecFileInput } from '../core/refs/bundleFiles.ts'
 import { input as en } from '../locales/en.ts'
 import petstoreSpec from '../../tests/fixtures/petstore.yaml?raw'
@@ -246,29 +247,44 @@ export function InputScreen({
 
   return (
     <section
-      className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center px-4 py-8"
+      className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center bg-slate-950 px-4 py-8"
       aria-busy={loading}
     >
       <header className="flex flex-col items-center text-center">
-        <div className="flex items-center gap-2">
-          <img
-            src={`${import.meta.env.BASE_URL}logo.svg`}
-            alt=""
-            aria-hidden="true"
-            className="h-7 w-7 shrink-0"
-          />
-          <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            {en.appName}
+        <div className="flex w-full items-center justify-between">
+          <span className="flex items-center gap-2">
+            <img
+              src={`${import.meta.env.BASE_URL}logo.svg`}
+              alt=""
+              aria-hidden="true"
+              className="h-7 w-7 shrink-0"
+            />
+            <span className="text-base font-semibold tracking-tight text-slate-50">
+              {en.appName}
+            </span>
           </span>
-          <span className="rounded-full border border-slate-300 px-2 py-0.5 text-[0.625rem] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            {en.localOpenSource}
-          </span>
+          <a
+            href="https://github.com/aseelban/specLens"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/60 px-3 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800/70 hover:text-white"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              className="h-3.5 w-3.5"
+              aria-hidden="true"
+            >
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 2.87-.39c.97 0 1.96.13 2.87.39 2.19-1.49 3.15-1.18 3.15-1.18.62 1.59.23 2.76.11 3.05.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A10.52 10.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+            </svg>
+            {en.githubLabel}
+          </a>
         </div>
 
-        <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
+        <h1 className="mt-5 text-3xl sm:text-4xl font-bold tracking-tight text-slate-100">
           {en.heroHeading}
         </h1>
-        <p className="mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm sm:text-base text-slate-400 max-w-xl mx-auto mt-3 leading-relaxed">
           {en.heroDescription}
         </p>
       </header>
@@ -346,7 +362,7 @@ export function InputScreen({
                 type="file"
                 multiple
                 aria-label={en.upload.fileInputLabel}
-                accept=".json,.yaml,.yml,.zip,application/json,application/yaml,text/yaml,application/zip"
+                accept=".json,.yaml,.yml,application/json,application/yaml,text/yaml"
                 onChange={onFileChange}
                 disabled={loading}
                 className="sr-only"
@@ -432,6 +448,36 @@ export function InputScreen({
           {error}
         </p>
       ) : null}
+
+      <ul className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
+        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-4 text-center">
+          <ShieldCheck className="h-4 w-4 text-sky-400" aria-hidden="true" />
+          <span className="text-xs font-semibold text-slate-200">
+            {en.capabilities.clientSide.title}
+          </span>
+          <span className="text-[0.6875rem] leading-relaxed text-slate-500">
+            {en.capabilities.clientSide.description}
+          </span>
+        </li>
+        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-4 text-center">
+          <Cpu className="h-4 w-4 text-sky-400" aria-hidden="true" />
+          <span className="text-xs font-semibold text-slate-200">
+            {en.capabilities.localAi.title}
+          </span>
+          <span className="text-[0.6875rem] leading-relaxed text-slate-500">
+            {en.capabilities.localAi.description}
+          </span>
+        </li>
+        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-4 text-center">
+          <KeyRound className="h-4 w-4 text-sky-400" aria-hidden="true" />
+          <span className="text-xs font-semibold text-slate-200">
+            {en.capabilities.byok.title}
+          </span>
+          <span className="text-[0.6875rem] leading-relaxed text-slate-500">
+            {en.capabilities.byok.description}
+          </span>
+        </li>
+      </ul>
     </section>
   )
 }
