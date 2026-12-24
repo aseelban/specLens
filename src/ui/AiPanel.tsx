@@ -9,6 +9,7 @@ import { buildExplainApiMessages } from '../ai/features/explainApi.ts'
 import { buildExplainEndpointMessages } from '../ai/features/explainEndpoint.ts'
 import {
   buildSuggestFlowsMessages,
+  FlowsValidationError,
   flowsToMermaid,
   parseFlowsResponse,
   type FlowsResponse,
@@ -318,6 +319,15 @@ export function AiPanel({
     setDismissedKey(resultKeyJson)
   }
 
+  function clearAiResponseCache() {
+    queryClient.removeQueries({
+      predicate: (query) => {
+        const root = query.queryKey[0]
+        return root === 'ai-chunk' || root === 'ai-result'
+      },
+    })
+  }
+
   function chooseFeature(next: FeatureId) {
     reset()
     setFeature(next)
@@ -396,46 +406,70 @@ export function AiPanel({
     setSteps([])
 
     let text = ''
+    let parsedFlows: FlowsResponse | undefined
     try {
-      if (feature === 'explain-api' || feature === 'suggest-flows') {
-        const contextWindow = getModelInfo(
-          aiSettings.providerId,
-          aiSettings.model,
-        )?.contextWindowTokens
-        text = await runApiAnalysis({
-          model,
-          target: feature,
-          budgetTokens: chunkBudgetTokens(contextWindow, isLocal),
-          complete: (messages, options) => provider.complete(messages, options),
-          cache: {
-            get: (messages) =>
-              queryClient.getQueryData<string>(
-                chunkCacheKey(aiSettings, messages),
-              ),
-            set: (messages, value) =>
-              queryClient.setQueryData(
-                chunkCacheKey(aiSettings, messages),
-                value,
-              ),
-          },
-          signal: controller.signal,
-          onSteps: setSteps,
-          onText: setOutput,
-        })
-      } else {
-        for await (const chunk of provider.complete(messagesToSend, {
-          signal: controller.signal,
-          maxTokens: 2048,
-        })) {
-          text += chunk
-          setOutput(text)
-        }
-      }
+      const maxAttempts = isLocal && feature === 'suggest-flows' ? 4 : 1
 
-      let parsedFlows: FlowsResponse | undefined
-      if (feature === 'suggest-flows') {
-        parsedFlows = parseFlowsResponse(text)
-        setFlows(parsedFlows)
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        if (attempt > 0) clearAiResponseCache()
+        text = ''
+        parsedFlows = undefined
+        setOutput('')
+        setFlows(null)
+        setSteps([])
+
+        try {
+          if (feature === 'explain-api' || feature === 'suggest-flows') {
+            const contextWindow = getModelInfo(
+              aiSettings.providerId,
+              aiSettings.model,
+            )?.contextWindowTokens
+            text = await runApiAnalysis({
+              model,
+              target: feature,
+              budgetTokens: chunkBudgetTokens(contextWindow, isLocal),
+              complete: (messages, options) =>
+                provider.complete(messages, options),
+              cache: {
+                get: (messages) =>
+                  queryClient.getQueryData<string>(
+                    chunkCacheKey(aiSettings, messages),
+                  ),
+                set: (messages, value) =>
+                  queryClient.setQueryData(
+                    chunkCacheKey(aiSettings, messages),
+                    value,
+                  ),
+              },
+              signal: controller.signal,
+              onSteps: setSteps,
+              onText: setOutput,
+            })
+          } else {
+            for await (const chunk of provider.complete(messagesToSend, {
+              signal: controller.signal,
+              maxTokens: 2048,
+            })) {
+              text += chunk
+              setOutput(text)
+            }
+          }
+
+          if (feature === 'suggest-flows') {
+            parsedFlows = parseFlowsResponse(text)
+            setFlows(parsedFlows)
+          }
+        } catch (cause) {
+          if (
+            !(cause instanceof FlowsValidationError) ||
+            attempt === maxAttempts - 1
+          ) {
+            if (cause instanceof FlowsValidationError && isLocal) {
+              clearAiResponseCache()
+            }
+            throw cause
+          }
+        }
       }
 
       // Cache the completed answer so tab switches and reloads restore it
