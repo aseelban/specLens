@@ -10,6 +10,7 @@ import { Cpu, KeyRound, ShieldCheck } from 'lucide-react'
 import type { SpecFileInput } from '../core/refs/bundleFiles.ts'
 import { input as en } from '../locales/en.ts'
 import petstoreSpec from '../../tests/fixtures/petstore.yaml?raw'
+import { ThemeToggle } from './ThemeToggle.tsx'
 
 const SPEC_FILE = /\.(json|ya?ml)$/i
 const ARCHIVE_FILE = /\.zip$/i
@@ -18,6 +19,8 @@ type InputScreenProps = {
   onSpecLoaded: (rawText: string, sourceName: string) => void
   onSpecFilesLoaded: (files: SpecFileInput[], sourceName: string) => void
   onArchiveLoaded: (bytes: ArrayBuffer, sourceName: string) => void
+  dark?: boolean
+  onToggleDark?: () => void
 }
 
 function relativePathOf(file: File): string {
@@ -30,13 +33,13 @@ function relativePathOf(file: File): string {
 type InputTab = 'upload' | 'paste' | 'url'
 
 const fieldClass =
-  'w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-200 outline-none placeholder:text-slate-600 focus:border-sky-500/60 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60'
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-sky-500/60 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:placeholder:text-slate-600'
 
 const primaryButtonClass =
   'inline-flex items-center justify-center rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-60'
 
 const secondaryButtonClass =
-  'inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-slate-100 transition hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus-visible:outline-sky-400'
 
 function isSpecFile(file: File): boolean {
   return SPEC_FILE.test(file.name)
@@ -60,8 +63,8 @@ const TABS: Array<{ id: InputTab; label: string }> = [
 function tabClass(selected: boolean): string {
   return `flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-400 ${
     selected
-      ? 'bg-slate-800 text-slate-100 shadow-sm'
-      : 'text-slate-400 hover:text-slate-200'
+      ? 'bg-slate-200 text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100'
+      : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
   }`
 }
 
@@ -69,6 +72,8 @@ export function InputScreen({
   onSpecLoaded,
   onSpecFilesLoaded,
   onArchiveLoaded,
+  dark = false,
+  onToggleDark,
 }: InputScreenProps) {
   const [tab, setTab] = useState<InputTab>('upload')
   const [paste, setPaste] = useState('')
@@ -247,7 +252,7 @@ export function InputScreen({
 
   return (
     <section
-      className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center bg-slate-950 px-4 py-8"
+      className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center bg-slate-50 px-4 py-8 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
       aria-busy={loading}
     >
       <header className="flex flex-col items-center text-center">
@@ -259,41 +264,46 @@ export function InputScreen({
               aria-hidden="true"
               className="h-7 w-7 shrink-0"
             />
-            <span className="text-base font-semibold tracking-tight text-slate-50">
+            <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50">
               {en.appName}
             </span>
           </span>
-          <a
-            href="https://github.com/aseelban/specLens"
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900/60 px-3 py-1 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:bg-slate-800/70 hover:text-white"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              className="h-3.5 w-3.5"
-              aria-hidden="true"
+          <div className="flex items-center gap-2">
+            {onToggleDark ? (
+              <ThemeToggle dark={dark} onToggle={onToggleDark} />
+            ) : null}
+            <a
+              href="https://github.com/aseelban/specLens"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800/70 dark:hover:text-white"
             >
-              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 2.87-.39c.97 0 1.96.13 2.87.39 2.19-1.49 3.15-1.18 3.15-1.18.62 1.59.23 2.76.11 3.05.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A10.52 10.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
-            </svg>
-            {en.githubLabel}
-          </a>
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="h-3.5 w-3.5"
+                aria-hidden="true"
+              >
+                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 2.87-.39c.97 0 1.96.13 2.87.39 2.19-1.49 3.15-1.18 3.15-1.18.62 1.59.23 2.76.11 3.05.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A10.52 10.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+              </svg>
+              {en.githubLabel}
+            </a>
+          </div>
         </div>
 
-        <h1 className="mt-5 text-3xl sm:text-4xl font-bold tracking-tight text-slate-100">
+        <h1 className="mt-5 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-slate-100">
           {en.heroHeading}
         </h1>
-        <p className="text-sm sm:text-base text-slate-400 max-w-xl mx-auto mt-3 leading-relaxed">
+        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-400">
           {en.heroDescription}
         </p>
       </header>
 
-      <div className="mt-6 w-full rounded-xl border border-slate-800 bg-slate-900/70 p-1.5 shadow-lg backdrop-blur">
+      <div className="mt-6 w-full rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
         <div
           role="tablist"
           aria-label={en.inputMethodLabel}
-          className="flex gap-1 rounded-lg bg-slate-950/60 p-1"
+          className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-950/60"
         >
           {TABS.map((item) => (
             <button
@@ -322,8 +332,10 @@ export function InputScreen({
                 onDragOver={onDragOver}
                 onDragLeave={onDragLeave}
                 onDrop={onDrop}
-                className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-700 px-4 py-10 text-center transition hover:border-sky-500/60 hover:bg-slate-800/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
-                  dragOver ? 'border-sky-400 bg-sky-500/10' : 'bg-slate-950/40'
+                className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 px-4 py-10 text-center transition hover:border-sky-500/60 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 dark:border-slate-700 dark:hover:bg-slate-800/40 ${
+                  dragOver
+                    ? 'border-sky-400 bg-sky-500/10'
+                    : 'bg-slate-50 dark:bg-slate-950/40'
                 }`}
               >
                 <svg
@@ -339,21 +351,21 @@ export function InputScreen({
                   <path d="M12 16V4m0 0 4 4m-4-4L8 8" />
                   <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
                 </svg>
-                <p className="text-sm text-slate-300">
+                <p className="text-sm text-slate-600 dark:text-slate-300">
                   {en.upload.dropPrefix}{' '}
-                  <span className="font-medium text-slate-100">
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
                     {en.upload.jsonExtension}
                   </span>{' '}
                   {en.upload.or}{' '}
-                  <span className="font-medium text-slate-100">
+                  <span className="font-medium text-slate-900 dark:text-slate-100">
                     {en.upload.yamlExtension}
                   </span>{' '}
                   {en.upload.dropSuffix}{' '}
-                  <span className="font-medium text-sky-400 underline underline-offset-2">
+                  <span className="font-medium text-sky-600 underline underline-offset-2 dark:text-sky-400">
                     {en.upload.clickToBrowse}
                   </span>
                 </p>
-                <p className="text-[0.6875rem] text-slate-500">
+                <p className="text-[0.6875rem] text-slate-500 dark:text-slate-500">
                   {en.upload.formatsHint}
                 </p>
               </div>
@@ -430,47 +442,50 @@ export function InputScreen({
         type="button"
         onClick={loadExample}
         disabled={loading}
-        className="mt-4 text-xs text-slate-400 underline-offset-4 transition hover:text-sky-400 hover:underline disabled:opacity-60 dark:text-slate-500"
+        className="mt-4 text-xs text-slate-500 underline-offset-4 transition hover:text-sky-600 hover:underline disabled:opacity-60 dark:text-slate-500 dark:hover:text-sky-400"
       >
         {en.exampleButton}
       </button>
 
       {loading ? (
-        <p role="status" className="mt-3 text-xs text-slate-400">
+        <p
+          role="status"
+          className="mt-3 text-xs text-slate-500 dark:text-slate-400"
+        >
           {en.loading}
         </p>
       ) : null}
       {error ? (
         <p
           role="alert"
-          className="mt-4 w-full rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-center text-sm text-rose-300"
+          className="mt-4 w-full rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-center text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
         >
           {error}
         </p>
       ) : null}
 
       <ul className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-4 text-center">
+        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-4 text-center dark:border-slate-800/80 dark:bg-slate-900/40">
           <ShieldCheck className="h-4 w-4 text-sky-400" aria-hidden="true" />
-          <span className="text-xs font-semibold text-slate-200">
+          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
             {en.capabilities.clientSide.title}
           </span>
           <span className="text-[0.6875rem] leading-relaxed text-slate-500">
             {en.capabilities.clientSide.description}
           </span>
         </li>
-        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-4 text-center">
+        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-4 text-center dark:border-slate-800/80 dark:bg-slate-900/40">
           <Cpu className="h-4 w-4 text-sky-400" aria-hidden="true" />
-          <span className="text-xs font-semibold text-slate-200">
+          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
             {en.capabilities.localAi.title}
           </span>
           <span className="text-[0.6875rem] leading-relaxed text-slate-500">
             {en.capabilities.localAi.description}
           </span>
         </li>
-        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-800/80 bg-slate-900/40 px-3 py-4 text-center">
+        <li className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-4 text-center dark:border-slate-800/80 dark:bg-slate-900/40">
           <KeyRound className="h-4 w-4 text-sky-400" aria-hidden="true" />
-          <span className="text-xs font-semibold text-slate-200">
+          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
             {en.capabilities.byok.title}
           </span>
           <span className="text-[0.6875rem] leading-relaxed text-slate-500">

@@ -212,6 +212,8 @@ export default function App() {
         </section>
       ) : (
         <InputScreen
+          dark={dark}
+          onToggleDark={() => setDark((value) => !value)}
           onSpecLoaded={(rawText, sourceName) => {
             loadSpec(rawText, sourceName)
           }}

@@ -50,6 +50,8 @@ export const worker = {
 export const input = {
   appName: 'SpecLens',
   githubLabel: 'GitHub',
+  switchToLightTheme: 'Switch to light theme',
+  switchToDarkTheme: 'Switch to dark theme',
   heroHeading: 'Turn complex OpenAPI specs into visual clarity',
   heroDescription:
     'Explore interactive schema diagrams and clear AI-powered explanations for developers and business teams, open-source and fully browser-based.',

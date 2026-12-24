@@ -819,6 +819,12 @@ export function Explorer({
   // Only one sidebar item may look active: while API Overview is the page,
   // no endpoint row is selected or keyboard-highlighted.
   const overviewActive = view === 'overview'
+  const explorerTabs: Array<{ id: Exclude<View, 'overview'>; label: string }> =
+    [
+      { id: 'details', label: en.details },
+      { id: 'diagram', label: en.diagram },
+      ...(aiSettings ? [{ id: 'ai' as const, label: en.ai }] : []),
+    ]
   const sidebarRowData: SidebarRowData = {
     rows,
     selectedId: overviewActive ? null : (selectedEndpoint?.id ?? null),
@@ -960,23 +966,23 @@ export function Explorer({
             ) : null}
           </div>
 
-          <div className="px-3 pb-3.5 mb-3.5 border-b border-slate-800/80">
+          <div className="mb-3.5 border-b border-slate-200 px-3 pb-3.5 dark:border-slate-800/80">
             <button
               type="button"
               onClick={() => setView('overview')}
               aria-current={overviewActive ? 'page' : undefined}
               className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
                 overviewActive
-                  ? 'bg-[#0c2d48]/70 border-sky-400/70 text-white shadow-[0_0_18px_rgba(56,189,248,0.12)]'
-                  : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:bg-slate-800/70 hover:border-slate-700 hover:text-white'
+                  ? 'border-sky-400/70 bg-sky-50 text-sky-950 shadow-[0_0_18px_rgba(56,189,248,0.12)] dark:bg-[#0c2d48]/70 dark:text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-950 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-slate-700 dark:hover:bg-slate-800/70 dark:hover:text-white'
               }`}
             >
               <span className="flex items-center gap-3">
                 <span
                   className={`p-2 rounded-lg border transition-colors ${
                     overviewActive
-                      ? 'bg-sky-500/15 border-sky-400/40 text-sky-400'
-                      : 'bg-slate-800/80 border-slate-700/70 text-slate-400'
+                      ? 'border-sky-400/40 bg-sky-500/10 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400'
+                      : 'border-slate-300 bg-slate-100 text-slate-500 dark:border-slate-700/70 dark:bg-slate-800/80 dark:text-slate-400'
                   }`}
                 >
                   <LayoutGrid className="w-4 h-4" strokeWidth={1.8} />
@@ -1034,53 +1040,24 @@ export function Explorer({
                 aria-label={en.explorerViewLabel}
                 className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
               >
-                <button
-                  type="button"
-                  role="tab"
-                  id={`${tabId}-details`}
-                  aria-selected={view === 'details'}
-                  aria-controls={`${tabId}-panel`}
-                  onClick={() => setView('details')}
-                  className={`rounded-md px-3 py-1 text-xs font-medium ${
-                    view === 'details'
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                  }`}
-                >
-                  {en.details}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id={`${tabId}-diagram`}
-                  aria-selected={view === 'diagram'}
-                  aria-controls={`${tabId}-panel`}
-                  onClick={() => setView('diagram')}
-                  className={`rounded-md px-3 py-1 text-xs font-medium ${
-                    view === 'diagram'
-                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                  }`}
-                >
-                  {en.diagram}
-                </button>
-                {aiSettings ? (
+                {explorerTabs.map((item) => (
                   <button
+                    key={item.id}
                     type="button"
                     role="tab"
-                    id={`${tabId}-ai`}
-                    aria-selected={view === 'ai'}
+                    id={`${tabId}-${item.id}`}
+                    aria-selected={view === item.id}
                     aria-controls={`${tabId}-panel`}
-                    onClick={() => setView('ai')}
+                    onClick={() => setView(item.id)}
                     className={`rounded-md px-3 py-1 text-xs font-medium ${
-                      view === 'ai'
+                      view === item.id
                         ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                     }`}
                   >
-                    {en.ai}
+                    {item.label}
                   </button>
-                ) : null}
+                ))}
               </div>
               {selectedEndpoint ? (
                 <p className="ml-auto min-w-0 truncate text-xs text-slate-500 dark:text-slate-400">
