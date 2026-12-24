@@ -178,6 +178,16 @@ describe('Explorer', () => {
     await user.click(
       screen.getByRole('button', { name: /load different spec/i }),
     )
+    expect(
+      screen.getByRole('heading', { name: 'Load a Different Spec?' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onLoadDifferentSpec).not.toHaveBeenCalled()
+
+    await user.click(
+      screen.getByRole('button', { name: /load different spec/i }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Start New Spec' }))
     expect(onLoadDifferentSpec).toHaveBeenCalledTimes(1)
 
     await user.click(

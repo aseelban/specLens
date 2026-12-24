@@ -79,6 +79,9 @@ export default function App() {
     // those live outside the query cache and are not touched here.
     reset()
     setSource(null)
+    // Notify the mounted useQuery observer first; clear() alone leaves its
+    // stale data in place, so the previous spec would stay on screen.
+    queryClient.setQueryData(API_MODEL_QUERY_KEY, null)
     queryClient.clear()
     void localStoragePersister.removeClient()
   }

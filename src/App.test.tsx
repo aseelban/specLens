@@ -110,6 +110,7 @@ describe('App load different spec', () => {
     await user.click(
       screen.getByRole('button', { name: 'Load different spec' }),
     )
+    await user.click(screen.getByRole('button', { name: 'Start New Spec' }))
 
     // Home/upload screen is shown again.
     expect(

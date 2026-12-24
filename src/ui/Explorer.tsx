@@ -23,6 +23,7 @@ import type {
 import type { AiSettings } from '../ai/settings.ts'
 import { AiPanel } from './AiPanel.tsx'
 import { AiSettingsDialog } from './AiSettingsDialog.tsx'
+import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { modelCacheKey } from './modelKey.ts'
 import { usePersistedState } from './usePersistedState.ts'
 import { EndpointCode } from './EndpointCode.tsx'
@@ -702,6 +703,7 @@ export function Explorer({
   onClearAiKey,
 }: ExplorerProps) {
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [confirmLoadOpen, setConfirmLoadOpen] = useState(false)
   const [query, setQuery] = useState('')
   const tabId = useId()
 
@@ -910,11 +912,23 @@ export function Explorer({
 
           <button
             type="button"
-            onClick={onLoadDifferentSpec}
+            onClick={() => setConfirmLoadOpen(true)}
             className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
           >
             Load different spec
           </button>
+          <ConfirmDialog
+            open={confirmLoadOpen}
+            title="Load a Different Spec?"
+            message="Starting a new specification will discard your current work. Are you sure you want to continue?"
+            cancelLabel="Cancel"
+            confirmLabel="Start New Spec"
+            onCancel={() => setConfirmLoadOpen(false)}
+            onConfirm={() => {
+              setConfirmLoadOpen(false)
+              onLoadDifferentSpec()
+            }}
+          />
         </div>
       </header>
 
