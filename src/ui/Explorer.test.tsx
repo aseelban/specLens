@@ -196,10 +196,20 @@ describe('Explorer', () => {
     expect(onToggleDark).toHaveBeenCalledTimes(1)
   })
 
+  it('opens on API Overview by default', () => {
+    renderExplorer()
+
+    expect(
+      screen.getByRole('button', { name: 'API Overview' }),
+    ).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('tablist', { name: 'Explorer view' })).toBeNull()
+  })
+
   it('shows an empty state when the search has no matches', async () => {
     const user = userEvent.setup()
     renderExplorer()
 
+    await user.click(screen.getAllByRole('option')[0]!)
     await user.type(
       screen.getByRole('searchbox', { name: /search endpoints/i }),
       'does-not-exist',
@@ -219,6 +229,7 @@ describe('Explorer', () => {
     const user = userEvent.setup()
     renderExplorer()
 
+    await user.click(screen.getAllByRole('option')[0]!)
     await user.click(screen.getByRole('tab', { name: 'Code' }))
 
     expect(screen.getByRole('button', { name: 'fetch' })).toBeInTheDocument()

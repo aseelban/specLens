@@ -1,5 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  runApiAnalysis,
+  type AnalysisStep,
+} from '../ai/features/chunkedAnalysis.ts'
+import { chunkBudgetTokens } from '../ai/features/chunkPlan.ts'
 import { buildExplainApiMessages } from '../ai/features/explainApi.ts'
 import { buildExplainEndpointMessages } from '../ai/features/explainEndpoint.ts'
 import {
@@ -37,12 +42,21 @@ type AiPanelProps = {
   aiSettings: AiSettings
   endpoint?: ApiEndpoint
   dark?: boolean
+  title?: string
+  /** Which features this panel offers. Defaults to all of them. */
+  features?: FeatureId[]
   onOpenSettings: () => void
   onSaveAiSettings?: (settings: AiSettings) => void
   getEndpointContext?: (path: string, method: string) => Promise<string>
 }
 
 type FeatureId = 'explain-api' | 'explain-endpoint' | 'suggest-flows'
+
+const ALL_FEATURES: FeatureId[] = [
+  'explain-api',
+  'explain-endpoint',
+  'suggest-flows',
+]
 type Phase = 'idle' | 'confirm' | 'streaming' | 'done' | 'error'
 
 const FEATURES: Array<{ id: FeatureId; label: string; hint: string }> = [
@@ -72,11 +86,77 @@ const secondaryButtonClass =
 const selectClass =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 dark:focus:ring-sky-500/30'
 
+// A stored feature that this panel doesn't offer falls back to its first one.
+function resolveFeature(
+  stored: FeatureId,
+  visible: Array<{ id: FeatureId }>,
+): FeatureId {
+  return visible.some((item) => item.id === stored)
+    ? stored
+    : (visible[0]?.id ?? stored)
+}
+
+// Keyed by provider, model and exact messages. The API key is never part of it.
+function chunkCacheKey(settings: AiSettings, messages: AiMessage[]) {
+  return [
+    'ai-chunk',
+    settings.providerId,
+    settings.model,
+    hashString(JSON.stringify(messages)),
+  ] as const
+}
+
+const STEP_STATUS_CLASS = {
+  done: 'text-emerald-600 dark:text-emerald-400',
+  running: 'text-sky-600 dark:text-sky-400',
+  error: 'text-rose-600 dark:text-rose-400',
+  pending: 'text-slate-400 dark:text-slate-500',
+} as const
+
+const STEP_STATUS_ICON = {
+  done: '✓',
+  running: '●',
+  error: '!',
+  pending: '○',
+} as const
+
+function AnalysisProgress({ steps }: { steps: AnalysisStep[] }) {
+  return (
+    <ol
+      aria-label="Analysis progress"
+      className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900"
+    >
+      {steps.map((step, index) => (
+        <li key={step.id} className="flex items-start gap-2">
+          <span
+            aria-hidden="true"
+            className={`w-3 shrink-0 text-center font-bold ${STEP_STATUS_CLASS[step.status]}`}
+          >
+            {STEP_STATUS_ICON[step.status]}
+          </span>
+          <span className="min-w-0 text-slate-700 dark:text-slate-200">
+            {index + 1}. {step.label}
+            {step.total > 1 ? ` (${step.done}/${step.total})` : ''}
+            {step.status === 'error' && step.error ? (
+              <span className="text-rose-700 dark:text-rose-300">
+                {' '}
+                — {step.error}
+              </span>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export function AiPanel({
   model,
   aiSettings,
   endpoint,
   dark,
+  title = 'AI assistant',
+  features = ALL_FEATURES,
   onOpenSettings,
   onSaveAiSettings,
   getEndpointContext,
@@ -85,9 +165,17 @@ export function AiPanel({
   const cacheKey = useMemo(() => modelCacheKey(model), [model])
 
   // Feature + endpoint choice persist (per spec) across tab switches/reloads.
-  const [feature, setFeature] = usePersistedState<FeatureId>(
+  const [storedFeature, setFeature] = usePersistedState<FeatureId>(
     ['ui', 'ai', cacheKey, 'feature'],
     'explain-api',
+  )
+  const visibleFeatures = useMemo(
+    () => FEATURES.filter((item) => features.includes(item.id)),
+    [features],
+  )
+  const feature = useMemo(
+    () => resolveFeature(storedFeature, visibleFeatures),
+    [storedFeature, visibleFeatures],
   )
   const [endpointId, setEndpointId] = usePersistedState<string>(
     ['ui', 'ai', cacheKey, 'endpoint'],
@@ -98,6 +186,7 @@ export function AiPanel({
   const [output, setOutput] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [flows, setFlows] = useState<FlowsResponse | null>(null)
+  const [steps, setSteps] = useState<AnalysisStep[]>([])
   const [mermaidKind, setMermaidKind] = useState<MermaidKind>('flowchart')
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const [localContextMessages, setLocalContextMessages] = useState<
@@ -305,15 +394,43 @@ export function AiPanel({
     setOutput('')
     setError(null)
     setFlows(null)
+    setSteps([])
 
     let text = ''
     try {
-      for await (const chunk of provider.complete(messagesToSend, {
-        signal: controller.signal,
-        maxTokens: 2048,
-      })) {
-        text += chunk
-        setOutput(text)
+      if (feature === 'explain-api' || feature === 'suggest-flows') {
+        const contextWindow = getModelInfo(
+          aiSettings.providerId,
+          aiSettings.model,
+        )?.contextWindowTokens
+        text = await runApiAnalysis({
+          model,
+          target: feature,
+          budgetTokens: chunkBudgetTokens(contextWindow, isLocal),
+          complete: (messages, options) => provider.complete(messages, options),
+          cache: {
+            get: (messages) =>
+              queryClient.getQueryData<string>(
+                chunkCacheKey(aiSettings, messages),
+              ),
+            set: (messages, value) =>
+              queryClient.setQueryData(
+                chunkCacheKey(aiSettings, messages),
+                value,
+              ),
+          },
+          signal: controller.signal,
+          onSteps: setSteps,
+          onText: setOutput,
+        })
+      } else {
+        for await (const chunk of provider.complete(messagesToSend, {
+          signal: controller.signal,
+          maxTokens: 2048,
+        })) {
+          text += chunk
+          setOutput(text)
+        }
       }
 
       let parsedFlows: FlowsResponse | undefined
@@ -354,7 +471,7 @@ export function AiPanel({
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 md:px-8">
       <div>
         <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-          AI assistant
+          {title}
         </h2>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           Spec content (a compact summary, not the raw file) is sent to{' '}
@@ -415,30 +532,32 @@ export function AiPanel({
 
         {isLocal ? <LocalAiControls onSwitchToByok={switchToByok} /> : null}
 
-        <div
-          role="group"
-          aria-label="AI feature"
-          className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
-        >
-          {FEATURES.map((item) => {
-            const selected = feature === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => chooseFeature(item.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                  selected
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
+        {visibleFeatures.length > 1 ? (
+          <div
+            role="group"
+            aria-label="AI feature"
+            className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+          >
+            {visibleFeatures.map((item) => {
+              const selected = feature === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => chooseFeature(item.id)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    selected
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
 
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {FEATURES.find((item) => item.id === feature)?.hint}
@@ -483,6 +602,10 @@ export function AiPanel({
               </p>
             ) : null}
           </div>
+        ) : null}
+
+        {phase === 'error' && steps.length > 1 ? (
+          <AnalysisProgress steps={steps} />
         ) : null}
 
         {phase === 'confirm' ? (
@@ -539,7 +662,9 @@ export function AiPanel({
                   aria-hidden="true"
                   className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-sky-600 dark:border-slate-500 dark:border-t-sky-400"
                 />
-                Streaming response…
+                {steps.length > 1
+                  ? 'Analyzing the API…'
+                  : 'Streaming response…'}
               </p>
               <button
                 type="button"
@@ -549,6 +674,7 @@ export function AiPanel({
                 Cancel
               </button>
             </div>
+            {steps.length > 1 ? <AnalysisProgress steps={steps} /> : null}
             <div className="max-h-[28rem] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-4">
               {output ? (
                 <MarkdownRenderer content={output} />

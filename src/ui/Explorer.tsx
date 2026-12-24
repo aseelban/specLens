@@ -48,7 +48,7 @@ type ExplorerProps = {
   onClearAiKey?: () => void
 }
 
-type View = 'details' | 'diagram' | 'ai'
+type View = 'overview' | 'details' | 'diagram' | 'ai'
 
 type SidebarGroup = {
   kind: 'group'
@@ -714,7 +714,7 @@ export function Explorer({
     view: View
     selectedId: string | null
   }>(['ui', 'explorer', cacheKey], () => ({
-    view: 'details',
+    view: 'overview',
     selectedId: model.endpoints[0]?.id ?? null,
   }))
   const view = uiState.view
@@ -814,10 +814,13 @@ export function Explorer({
     }
   }
 
+  // Only one sidebar item may look active: while API Overview is the page,
+  // no endpoint row is selected or keyboard-highlighted.
+  const overviewActive = view === 'overview'
   const sidebarRowData: SidebarRowData = {
     rows,
-    selectedId: selectedEndpoint?.id ?? null,
-    activeIndex: safeActiveIndex,
+    selectedId: overviewActive ? null : (selectedEndpoint?.id ?? null),
+    activeIndex: overviewActive ? -1 : safeActiveIndex,
     onSelect: selectEndpoint,
   }
 
@@ -958,6 +961,21 @@ export function Explorer({
             ) : null}
           </div>
 
+          <div className="px-3 pb-3">
+            <button
+              type="button"
+              onClick={() => setView('overview')}
+              aria-current={overviewActive ? 'page' : undefined}
+              className={`flex w-full items-center rounded-lg border px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 ${
+                overviewActive
+                  ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-100'
+                  : 'border-transparent text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+              }`}
+            >
+              API Overview
+            </button>
+          </div>
+
           <div
             ref={listWrapperRef}
             role="listbox"
@@ -996,92 +1014,109 @@ export function Explorer({
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col">
-          <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
-            <div
-              role="tablist"
-              aria-label="Explorer view"
-              className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
-            >
-              <button
-                type="button"
-                role="tab"
-                id={`${tabId}-details`}
-                aria-selected={view === 'details'}
-                aria-controls={`${tabId}-panel`}
-                onClick={() => setView('details')}
-                className={`rounded-md px-3 py-1 text-xs font-medium ${
-                  view === 'details'
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
+          {view !== 'overview' ? (
+            <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
+              <div
+                role="tablist"
+                aria-label="Explorer view"
+                className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
               >
-                Details
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id={`${tabId}-diagram`}
-                aria-selected={view === 'diagram'}
-                aria-controls={`${tabId}-panel`}
-                onClick={() => setView('diagram')}
-                className={`rounded-md px-3 py-1 text-xs font-medium ${
-                  view === 'diagram'
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                Diagram
-              </button>
-              {aiSettings ? (
                 <button
                   type="button"
                   role="tab"
-                  id={`${tabId}-ai`}
-                  aria-selected={view === 'ai'}
+                  id={`${tabId}-details`}
+                  aria-selected={view === 'details'}
                   aria-controls={`${tabId}-panel`}
-                  onClick={() => setView('ai')}
+                  onClick={() => setView('details')}
                   className={`rounded-md px-3 py-1 text-xs font-medium ${
-                    view === 'ai'
+                    view === 'details'
                       ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  AI
+                  Details
                 </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id={`${tabId}-diagram`}
+                  aria-selected={view === 'diagram'}
+                  aria-controls={`${tabId}-panel`}
+                  onClick={() => setView('diagram')}
+                  className={`rounded-md px-3 py-1 text-xs font-medium ${
+                    view === 'diagram'
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  Diagram
+                </button>
+                {aiSettings ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    id={`${tabId}-ai`}
+                    aria-selected={view === 'ai'}
+                    aria-controls={`${tabId}-panel`}
+                    onClick={() => setView('ai')}
+                    className={`rounded-md px-3 py-1 text-xs font-medium ${
+                      view === 'ai'
+                        ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    AI
+                  </button>
+                ) : null}
+              </div>
+              {selectedEndpoint ? (
+                <p className="ml-auto min-w-0 truncate text-xs text-slate-500 dark:text-slate-400">
+                  {selectedEndpoint.summary ?? selectedEndpoint.path}
+                </p>
               ) : null}
             </div>
-            {selectedEndpoint ? (
-              <p className="ml-auto min-w-0 truncate text-xs text-slate-500 dark:text-slate-400">
-                {selectedEndpoint.summary ?? selectedEndpoint.path}
-              </p>
-            ) : null}
-          </div>
+          ) : null}
 
           <div
             id={`${tabId}-panel`}
             role="tabpanel"
+            aria-label={view === 'overview' ? 'API Overview' : undefined}
             aria-labelledby={
-              view === 'details'
-                ? `${tabId}-details`
-                : view === 'ai'
-                  ? `${tabId}-ai`
-                  : `${tabId}-diagram`
+              view === 'overview'
+                ? undefined
+                : view === 'details'
+                  ? `${tabId}-details`
+                  : view === 'ai'
+                    ? `${tabId}-ai`
+                    : `${tabId}-diagram`
             }
             className={`min-h-0 flex-1 ${
               view === 'diagram' ? 'overflow-hidden' : 'overflow-auto'
             }`}
           >
-            {view === 'ai' && aiSettings ? (
+            {view === 'overview' && aiSettings ? (
+              <AiPanel
+                model={model}
+                aiSettings={aiSettings}
+                dark={dark}
+                title="API Overview"
+                features={['explain-api', 'suggest-flows']}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onSaveAiSettings={onSaveAiSettings}
+                getEndpointContext={getEndpointContext}
+              />
+            ) : view === 'ai' && aiSettings ? (
               <AiPanel
                 model={model}
                 aiSettings={aiSettings}
                 endpoint={selectedEndpoint}
                 dark={dark}
+                features={['explain-endpoint']}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onSaveAiSettings={onSaveAiSettings}
                 getEndpointContext={getEndpointContext}
               />
-            ) : view === 'details' ? (
+            ) : view === 'overview' ? null : view === 'details' ? (
               <EndpointDetails
                 model={model}
                 endpoint={rows.length === 0 ? undefined : selectedEndpoint}
