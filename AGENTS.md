@@ -4,11 +4,13 @@ Static, browser-only web app that visualizes Swagger/OpenAPI specs (graphs, expl
 Stack: React 18 + TypeScript (strict) + Vite + Tailwind + Vitest. No backend.
 
 ## Commands
+
 - `npm run dev` start | `npm run build` build | `npm run lint` | `npm run typecheck` | `npm test` (Vitest)
 - Run a single test: `npx vitest run path/to/file.test.ts`
 - Before saying "done": run `typecheck` and the related test only (not the whole suite) unless asked.
 
 ## Layout (read only the folder you need)
+
 - `src/core/` pure TS logic: parse.ts, model.ts, buildModel.ts, graph.ts, diff.ts, codegen.ts, mock.ts (no React, unit-tested)
 - `src/ui/` React components (read from ApiModel only, never from the raw spec)
 - `src/ai/` provider layer, features, prompts
@@ -17,6 +19,7 @@ Stack: React 18 + TypeScript (strict) + Vite + Tailwind + Vitest. No backend.
 - `tests/fixtures/` sample specs (large files, do NOT open)
 
 ## Hard rules
+
 - Everything runs in the browser. Specs are never uploaded.
 - Parsing and diagrams are deterministic. AI is optional.
 - Every feature reads from the normalized `ApiModel` (src/core/model.ts).
@@ -24,6 +27,7 @@ Stack: React 18 + TypeScript (strict) + Vite + Tailwind + Vitest. No backend.
 - No third-party analytics, scripts, or fonts. Sanitize any spec-provided markdown/HTML.
 
 ## Token-saving rules (important)
+
 1. **Plan first, briefly.** List the files you will touch in 3-6 lines, then code. No long explanations.
 2. **Read narrowly.** Use Grep/Glob to find the symbol, then Read only the needed line range. Never read whole large files or whole folders.
 3. **Never open or print:** `node_modules/`, `dist/`, `coverage/`, `package-lock.json`, `tests/fixtures/*` (large specs), `*.min.js`, `*.map`, generated files, images. If a fixture is needed, read only its first ~40 lines (`head`).
@@ -37,14 +41,17 @@ Stack: React 18 + TypeScript (strict) + Vite + Tailwind + Vitest. No backend.
 11. **AI feature prompts** (in src/ai/prompts): send compact summaries from ApiModel, never the raw spec.
 
 ## Code style
+
 - TypeScript strict, no `any` (use `unknown` + narrowing). Prefer small pure functions.
 - Named exports. Components are function components with typed props.
 - Comment only non-obvious logic. Tests next to the code as `*.test.ts`.
 
 ## Definition of done
+
 - Typechecks, lint clean, related tests pass, no new dependency without approval.
 
 ## Language requirements
+
 - Respond exclusively in English.
 - Never use Chinese, Arabic, or any other language unless explicitly requested.
 - All headings, descriptions, explanations, and technical labels must be in English.

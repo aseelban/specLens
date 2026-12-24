@@ -20,6 +20,7 @@ import type { ApiModel, HttpMethod } from '../../core/model.ts'
 import { HTTP_METHODS, methodAccent } from '../methodStyles.ts'
 import { modelCacheKey } from '../modelKey.ts'
 import { usePersistedState } from '../usePersistedState.ts'
+import { diagram as en } from '../../locales/en.ts'
 import { ExportMenu } from './ExportMenu.tsx'
 import { GraphCanvas } from './GraphCanvas.tsx'
 
@@ -63,7 +64,7 @@ function Legend({ mode }: { mode: DiagramMode }) {
     return (
       <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[16rem] rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
         <p className="mb-1 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          HTTP method
+          {en.legend.methodHeading}
         </p>
         <div className="flex flex-wrap gap-x-2.5 gap-y-1">
           {HTTP_METHODS.map((method) => (
@@ -83,20 +84,20 @@ function Legend({ mode }: { mode: DiagramMode }) {
   return (
     <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
       <p className="mb-1 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        Reference
+        {en.legend.referenceHeading}
       </p>
       <div className="flex flex-col gap-1">
         <span className="inline-flex items-center gap-2">
           <span className="inline-block w-6 border-t-2 border-slate-400" />
-          required
+          {en.legend.required}
         </span>
         <span className="inline-flex items-center gap-2">
           <span className="inline-block w-6 border-t-2 border-dashed border-slate-400" />
-          array
+          {en.legend.array}
         </span>
         <span className="inline-flex items-center gap-2">
           <span className="inline-block w-6 border-t-2 border-dotted border-slate-400" />
-          optional
+          {en.legend.optional}
         </span>
       </div>
     </div>
@@ -129,24 +130,24 @@ function SelectedNodePanel({
 
   return (
     <aside
-      aria-label="Selected diagram node"
+      aria-label={en.panel.ariaLabel}
       className="absolute right-3 top-12 z-10 w-64 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95"
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-[0.625rem] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           {data.kind === 'schema'
-            ? 'Schema'
+            ? en.panel.kindSchema
             : data.kind === 'tag'
-              ? 'Tag'
-              : 'Endpoint'}
+              ? en.panel.kindTag
+              : en.panel.kindEndpoint}
         </p>
         <button
           type="button"
           onClick={onClear}
-          aria-label="Clear selection"
+          aria-label={en.panel.clearSelection}
           className="-mt-1 inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
         >
-          ×
+          {en.panel.clearSymbol}
         </button>
       </div>
 
@@ -168,8 +169,8 @@ function SelectedNodePanel({
             className={primaryButtonClass}
           >
             {focusSchema === data.name
-              ? 'Re-fit focus'
-              : 'Focus on this schema'}
+              ? en.panel.refitFocus
+              : en.panel.focusOnSchema}
           </button>
           {focusSchema === data.name ? (
             <button
@@ -177,11 +178,11 @@ function SelectedNodePanel({
               onClick={onExitFocus}
               className={secondaryButtonClass}
             >
-              Exit focus
+              {en.panel.exitFocus}
             </button>
           ) : null}
           <label className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-            Depth
+            {en.panel.depth}
             <select
               value={focusDepth}
               onChange={(event) => onDepthChange(Number(event.target.value))}
@@ -195,16 +196,14 @@ function SelectedNodePanel({
             </select>
           </label>
           <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
-            Includes incoming and outgoing references up to this depth.
+            {en.panel.depthHelp}
           </p>
         </div>
       ) : null}
 
       {data.kind === 'tag' ? (
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          {data.endpointCount} endpoint
-          {data.endpointCount === 1 ? '' : 's'} in this tag. The connected
-          endpoints and schemas are highlighted.
+          {en.panel.tagSummary(data.endpointCount)}
         </p>
       ) : null}
 
@@ -214,7 +213,7 @@ function SelectedNodePanel({
           onClick={() => onOpenEndpoint(data.endpointId)}
           className={`${primaryButtonClass} mt-3 w-full`}
         >
-          Open endpoint details
+          {en.panel.openEndpointDetails}
         </button>
       ) : null}
     </aside>
@@ -328,7 +327,7 @@ export default function DiagramView({
   const layoutError = layoutQuery.isError
     ? layoutQuery.error instanceof Error
       ? layoutQuery.error.message
-      : 'The diagram could not be laid out.'
+      : en.errors.layoutFallback
     : null
 
   // Same rules as the sidebar search: filtering starts at 3+ characters.
@@ -493,10 +492,13 @@ export default function DiagramView({
 
   const selectedLabel = selectedData
     ? selectedData.kind === 'endpoint'
-      ? `${selectedData.method.toUpperCase()} ${selectedData.path}`
+      ? en.selection.endpointLabel(
+          selectedData.method.toUpperCase(),
+          selectedData.path,
+        )
       : selectedData.kind === 'tag'
-        ? `Tag · ${selectedData.name}`
-        : `Schema · ${selectedData.name}`
+        ? en.selection.tagLabel(selectedData.name)
+        : en.selection.schemaLabel(selectedData.name)
     : ''
 
   return (
@@ -504,7 +506,7 @@ export default function DiagramView({
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
         <div
           role="tablist"
-          aria-label="Diagram view"
+          aria-label={en.tabs.ariaLabel}
           className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
         >
           <button
@@ -521,7 +523,7 @@ export default function DiagramView({
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
             }`}
           >
-            Schema graph
+            {en.tabs.schemaGraph}
           </button>
           <button
             type="button"
@@ -538,26 +540,26 @@ export default function DiagramView({
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
             }`}
           >
-            Endpoint map
+            {en.tabs.endpointMap}
           </button>
         </div>
 
         <div className="min-w-0">
           <label htmlFor={searchId} className="sr-only">
-            Search diagram nodes
+            {en.toolbar.searchLabel}
           </label>
           <input
             id={searchId}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search nodes…"
+            placeholder={en.toolbar.searchPlaceholder}
             className={`${controlClass} w-44`}
           />
         </div>
 
         <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-          Tag
+          {en.toolbar.tag}
           <select
             value={tag}
             onChange={(event) => {
@@ -566,7 +568,7 @@ export default function DiagramView({
             }}
             className={controlClass}
           >
-            <option value="all">All tags</option>
+            <option value="all">{en.toolbar.allTags}</option>
             {tagOptions.map((tagName) => (
               <option key={tagName} value={tagName}>
                 {tagName}
@@ -577,7 +579,7 @@ export default function DiagramView({
 
         {mode === 'schemas' ? (
           <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            Focus
+            {en.toolbar.focus}
             <select
               value={focusSchema ?? ''}
               onChange={(event) => {
@@ -586,7 +588,7 @@ export default function DiagramView({
               }}
               className={`${controlClass} max-w-40`}
             >
-              <option value="">No focus</option>
+              <option value="">{en.toolbar.noFocus}</option>
               {availableSchemas.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -598,7 +600,7 @@ export default function DiagramView({
 
         {focusSchema ? (
           <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            Depth
+            {en.toolbar.depth}
             <select
               value={focusDepth}
               onChange={(event) => setFocusDepth(Number(event.target.value))}
@@ -621,12 +623,12 @@ export default function DiagramView({
                   aria-hidden="true"
                   className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-sky-600 dark:border-slate-500 dark:border-t-sky-400"
                 />
-                Laying out…
+                {en.status.layingOut}
               </>
             ) : searchActive ? (
-              `${matches.size.toLocaleString()} match${matches.size === 1 ? '' : 'es'}`
+              en.status.matchCount(matches.size)
             ) : (
-              `${graph.nodes.length.toLocaleString()} nodes`
+              en.status.nodeCount(graph.nodes.length)
             )}
           </p>
           {!layouting && graph.nodes.length > 0 ? (
@@ -643,7 +645,7 @@ export default function DiagramView({
 
       {query.trim().length > 0 && query.trim().length < 3 ? (
         <p className="shrink-0 px-3 pb-1.5 text-[0.6875rem] text-slate-500 dark:text-slate-400">
-          Type at least 3 characters to filter…
+          {en.toolbar.minSearchHint}
         </p>
       ) : null}
 
@@ -658,7 +660,7 @@ export default function DiagramView({
             onClick={resetFilters}
             className={secondaryButtonClass}
           >
-            Clear filters
+            {en.banner.clearFilters}
           </button>
         </div>
       ) : null}
@@ -674,7 +676,7 @@ export default function DiagramView({
             onClick={() => setRetryToken((value) => value + 1)}
             className={secondaryButtonClass}
           >
-            Retry layout
+            {en.banner.retryLayout}
           </button>
         </div>
       ) : null}
@@ -684,24 +686,23 @@ export default function DiagramView({
           role="status"
           className="shrink-0 border-b border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
         >
-          No visible node matches “{query.trim()}”. Try another name or clear
-          the tag/focus filters.
+          {en.status.noMatches(query.trim())}
         </div>
       ) : null}
 
       {focusSchema ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
           <span>
-            Focused on{' '}
-            <code className="font-mono font-semibold">{focusSchema}</code> up to
-            depth {focusDepth}.
+            {en.focusBanner.prefix}
+            <code className="font-mono font-semibold">{focusSchema}</code>
+            {en.focusBanner.upToDepth(focusDepth)}
           </span>
           <button
             type="button"
             onClick={() => setFocusSchema(null)}
             className={secondaryButtonClass}
           >
-            Exit focus
+            {en.focusBanner.exitFocus}
           </button>
         </div>
       ) : null}
@@ -715,15 +716,15 @@ export default function DiagramView({
                   aria-hidden="true"
                   className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-sky-600 dark:border-slate-700 dark:border-t-sky-400"
                 />
-                <p role="status">Laying out the diagram…</p>
+                <p role="status">{en.status.layingOutDiagram}</p>
               </div>
             ) : (
               <div>
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                  No nodes to show
+                  {en.empty.title}
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Adjust the tag filter or focus selection to widen the graph.
+                  {en.empty.description}
                 </p>
               </div>
             )}
@@ -750,7 +751,7 @@ export default function DiagramView({
                 aria-hidden="true"
                 className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-sky-600 dark:border-slate-600 dark:border-t-sky-400"
               />
-              Laying out the diagram…
+              {en.status.layingOutDiagram}
             </div>
           </div>
         ) : null}
@@ -760,15 +761,16 @@ export default function DiagramView({
         {selectedNodeId ? (
           <div className="absolute right-3 top-3 z-20 flex max-w-[min(20rem,calc(100%-1.5rem))] items-center gap-2 rounded-full border border-sky-300 bg-white/95 py-1 pl-3 pr-1 text-xs shadow-md backdrop-blur dark:border-sky-500/40 dark:bg-slate-900/95">
             <span className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-200">
-              Focusing: <code className="font-mono">{selectedLabel}</code>
+              {en.selection.focusingPrefix}
+              <code className="font-mono">{selectedLabel}</code>
             </span>
             <button
               type="button"
               onClick={() => setSelectedNodeId(null)}
-              aria-label="Clear focus"
+              aria-label={en.selection.clearFocusAria}
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500 px-2 py-0.5 text-[0.625rem] font-semibold text-slate-950 hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-400"
             >
-              Clear ✕
+              {en.selection.clear}
             </button>
           </div>
         ) : null}

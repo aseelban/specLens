@@ -15,6 +15,7 @@ import {
   type AiModelInfo,
 } from '../ai/models.ts'
 import { LocalAiControls } from './LocalAiControls.tsx'
+import { aiSettings as en } from '../locales/en.ts'
 import {
   AI_PROVIDER_OPTIONS,
   getProviderOption,
@@ -197,19 +198,19 @@ function AiSettingsDialogContent({
               id={titleId}
               className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50"
             >
-              AI settings
+              {en.title}
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Free local AI (no key) or bring your own key. Change anytime.
+              {en.subtitle}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close AI settings"
+            aria-label={en.closeButtonAriaLabel}
             className="-mr-1 -mt-1 inline-flex h-7 w-7 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
           >
-            ×
+            {en.closeSymbol}
           </button>
         </div>
 
@@ -217,14 +218,13 @@ function AiSettingsDialogContent({
           id={privacyId}
           className="mt-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200"
         >
-          Your key and spec go directly from your browser to the provider you
-          choose. Nothing passes through our servers.
+          {en.privacyNotice}
         </p>
 
         <form className="mt-4 flex flex-col gap-4" onSubmit={save}>
           <div
             role="group"
-            aria-label="AI mode"
+            aria-label={en.modeGroupAriaLabel}
             className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
           >
             <button
@@ -237,7 +237,7 @@ function AiSettingsDialogContent({
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
-              Free Local AI (No API Key)
+              {en.freeMode}
             </button>
             <button
               type="button"
@@ -249,14 +249,13 @@ function AiSettingsDialogContent({
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
-              Bring Your Own Key
+              {en.byokMode}
             </button>
           </div>
 
           {mode === 'byok' ? (
             <p className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
-              Tip: You can get a free API key with no credit card required from
-              Google AI Studio (Gemini) or OpenRouter.
+              {en.byokTip}
             </p>
           ) : null}
 
@@ -266,7 +265,7 @@ function AiSettingsDialogContent({
             <>
               <div className="flex flex-col gap-1.5">
                 <label htmlFor={providerIdField} className={labelClass}>
-                  Provider
+                  {en.providerLabel}
                 </label>
                 <select
                   id={providerIdField}
@@ -297,12 +296,10 @@ function AiSettingsDialogContent({
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <label htmlFor={apiKeyField} className={labelClass}>
-                    API key
+                    {en.apiKeyLabel}
                   </label>
                   <span className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
-                    {option.requiresKey
-                      ? 'Required'
-                      : 'Optional for local servers'}
+                    {option.requiresKey ? en.apiKeyRequired : en.apiKeyOptional}
                   </span>
                 </div>
                 <input
@@ -323,15 +320,15 @@ function AiSettingsDialogContent({
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <label htmlFor={modelField} className={labelClass}>
-                    Model
+                    {en.modelLabel}
                   </label>
                   {providerId === 'openrouter' ? (
                     <span className="text-[0.6875rem] text-slate-400 dark:text-slate-500">
                       {loadingLiveModels
-                        ? 'Loading live catalog…'
+                        ? en.loadingLiveCatalog
                         : liveModels
-                          ? `Live catalog · ${liveModels.length} models`
-                          : 'Popular models'}
+                          ? en.liveCatalogCount(liveModels.length)
+                          : en.popularModels}
                     </span>
                   ) : null}
                 </div>
@@ -349,14 +346,18 @@ function AiSettingsDialogContent({
                   className={fieldClass}
                 >
                   {model && !selectedModelInfo ? (
-                    <option value={model}>{model} — current</option>
+                    <option value={model}>
+                      {en.currentModelOption(model)}
+                    </option>
                   ) : null}
                   {models.map((candidate) => (
                     <option key={candidate.id} value={candidate.id}>
                       {modelOptionLabel(candidate)}
                     </option>
                   ))}
-                  <option value={CUSTOM_MODEL_VALUE}>Custom model…</option>
+                  <option value={CUSTOM_MODEL_VALUE}>
+                    {en.customModelOption}
+                  </option>
                 </select>
 
                 {isCustomModel ? (
@@ -369,7 +370,7 @@ function AiSettingsDialogContent({
                       setError(null)
                     }}
                     placeholder={option.defaultModel}
-                    aria-label="Custom model ID"
+                    aria-label={en.customModelAriaLabel}
                     autoComplete="off"
                     spellCheck={false}
                     className={`${fieldClass} font-mono`}
@@ -380,15 +381,15 @@ function AiSettingsDialogContent({
                   {selectedModelInfo
                     ? modelDetailLine(selectedModelInfo)
                     : providerId === 'custom'
-                      ? 'Pricing depends on your server.'
-                      : 'Custom model — pricing is set by the provider.'}
+                      ? en.pricingDependsOnServer
+                      : en.customModelPricing}
                 </p>
               </div>
 
               {option.needsBaseUrl ? (
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor={baseUrlField} className={labelClass}>
-                    Custom base URL
+                    {en.customBaseUrlLabel}
                   </label>
                   <input
                     id={baseUrlField}
@@ -404,9 +405,9 @@ function AiSettingsDialogContent({
                     className={`${fieldClass} font-mono`}
                   />
                   <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                    Use the OpenAI-compatible base URL, for example Ollama at{' '}
-                    <code>http://localhost:11434/v1</code> or LM Studio at{' '}
-                    <code>http://localhost:1234/v1</code>.
+                    {en.baseUrlHelpIntro} <code>http://localhost:11434/v1</code>{' '}
+                    {en.baseUrlHelpMiddle} <code>http://localhost:1234/v1</code>
+                    {en.baseUrlHelpSuffix}
                   </p>
                 </div>
               ) : null}
@@ -424,11 +425,10 @@ function AiSettingsDialogContent({
                 />
                 <span>
                   <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">
-                    Remember on this device
+                    {en.rememberLabel}
                   </span>
                   <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
-                    Stores the key in this browser's localStorage. Leave
-                    unchecked to keep it in memory only for this session.
+                    {en.rememberDescription}
                   </span>
                 </span>
               </label>
@@ -451,7 +451,7 @@ function AiSettingsDialogContent({
                 onClick={clearKey}
                 className={secondaryButtonClass}
               >
-                Clear key
+                {en.clearKey}
               </button>
             ) : null}
             <div className="ml-auto flex items-center gap-2">
@@ -460,10 +460,10 @@ function AiSettingsDialogContent({
                 onClick={onClose}
                 className={secondaryButtonClass}
               >
-                Cancel
+                {en.cancel}
               </button>
               <button type="submit" className={primaryButtonClass}>
-                Save
+                {en.save}
               </button>
             </div>
           </div>

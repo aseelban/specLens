@@ -1,5 +1,6 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import type { SchemaGraphNode } from '../../../core/graph.ts'
+import { diagramNodes as en } from '../../../locales/en.ts'
 
 const handleClass = '!h-2 !w-2 !border-0 !bg-slate-400 dark:!bg-slate-500'
 
@@ -65,7 +66,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
               {property.required ? (
                 <span
                   className="text-[0.625rem] text-rose-500"
-                  title="required"
+                  title={en.schema.required}
                 >
                   *
                 </span>
@@ -81,7 +82,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
         </ul>
       ) : (
         <p className="mt-1 text-[0.6875rem] text-slate-400 dark:text-slate-500">
-          No properties
+          {en.schema.noProperties}
         </p>
       )}
 
@@ -89,7 +90,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
         <button
           type="button"
           aria-expanded={expanded}
-          title={expanded ? 'Show fewer fields' : 'Show all fields'}
+          title={expanded ? en.schema.showFewerFields : en.schema.showAllFields}
           onClick={(event) => {
             event.stopPropagation()
             data.onToggleExpand?.()
@@ -97,7 +98,7 @@ export function SchemaNode({ data, selected }: NodeProps<SchemaGraphNode>) {
           onDoubleClick={(event) => event.stopPropagation()}
           className="nodrag nopan mt-1 w-fit shrink-0 rounded text-[0.625rem] font-medium text-slate-500 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:text-sky-300"
         >
-          {expanded ? 'Show less' : `+${data.moreCount} more`}
+          {expanded ? en.schema.showLess : en.schema.moreFields(data.moreCount)}
         </button>
       ) : null}
 

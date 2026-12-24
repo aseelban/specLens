@@ -30,6 +30,7 @@ import { usePersistedState } from './usePersistedState.ts'
 import { EndpointCode } from './EndpointCode.tsx'
 import { MethodBadge } from './MethodBadge.tsx'
 import { SchemaTree } from './SchemaTree.tsx'
+import { explorer as en } from '../locales/en.ts'
 
 const DiagramView = lazy(() => import('./diagram/DiagramView.tsx'))
 
@@ -136,7 +137,7 @@ function buildSidebarRows(model: ApiModel, query: string): SidebarRow[] {
       continue
     }
 
-    const tag = endpoint.tags[0] ?? 'Untagged'
+    const tag = endpoint.tags[0] ?? en.untagged
     const existing = groups.get(tag)
     if (existing) {
       existing.push(endpoint)
@@ -260,7 +261,7 @@ function SidebarRowView({
             {row.endpoint.path}
           </span>
           <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">
-            {row.endpoint.summary ?? row.endpoint.operationId ?? 'No summary'}
+            {row.endpoint.summary ?? row.endpoint.operationId ?? en.noSummary}
           </span>
         </span>
       </button>
@@ -297,7 +298,7 @@ function compareStatuses(a: ApiResponse, b: ApiResponse): number {
 }
 
 function parameterType(parameter: ApiParameter): string {
-  return parameter.schemaName ?? parameter.type ?? 'unknown'
+  return parameter.schemaName ?? parameter.type ?? en.unknownType
 }
 
 function SectionHeading({
@@ -322,10 +323,10 @@ function ParametersSection({ endpoint }: { endpoint: ApiEndpoint }) {
 
   return (
     <section aria-labelledby={id} className="mt-8">
-      <SectionHeading id={id}>Parameters</SectionHeading>
+      <SectionHeading id={id}>{en.parameters}</SectionHeading>
       {endpoint.parameters.length === 0 ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-          No parameters.
+          {en.noParameters}
         </p>
       ) : (
         <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
@@ -333,19 +334,19 @@ function ParametersSection({ endpoint }: { endpoint: ApiEndpoint }) {
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Name
+                  {en.name}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  In
+                  {en.in}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Type
+                  {en.type}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Required
+                  {en.required}
                 </th>
                 <th scope="col" className="px-3 py-2 font-medium">
-                  Description
+                  {en.description}
                 </th>
               </tr>
             </thead>
@@ -361,7 +362,7 @@ function ParametersSection({ endpoint }: { endpoint: ApiEndpoint }) {
                     </code>
                     {parameter.deprecated ? (
                       <span className="ml-2 rounded bg-amber-100 px-1 py-0.5 text-[0.625rem] font-medium uppercase text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                        deprecated
+                        {en.deprecated}
                       </span>
                     ) : null}
                   </td>
@@ -374,10 +375,10 @@ function ParametersSection({ endpoint }: { endpoint: ApiEndpoint }) {
                     </code>
                   </td>
                   <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
-                    {parameter.required ? 'Yes' : 'No'}
+                    {parameter.required ? en.yes : en.no}
                   </td>
                   <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
-                    {parameter.description ?? '—'}
+                    {parameter.description ?? en.emptyValue}
                   </td>
                 </tr>
               ))}
@@ -402,7 +403,7 @@ function RequestBodySection({
   return (
     <section aria-labelledby={id} className="mt-8">
       <div className="flex items-center gap-2">
-        <SectionHeading id={id}>Request body</SectionHeading>
+        <SectionHeading id={id}>{en.requestBody}</SectionHeading>
         {body ? (
           <span
             className={`rounded px-1.5 py-0.5 text-[0.625rem] font-medium uppercase tracking-wide ${
@@ -411,14 +412,14 @@ function RequestBodySection({
                 : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            {body.required ? 'required' : 'optional'}
+            {body.required ? en.requiredTag : en.optionalTag}
           </span>
         ) : null}
       </div>
 
       {!body ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-          No request body.
+          {en.noRequestBody}
         </p>
       ) : (
         <div className="mt-2 flex flex-col gap-3">
@@ -432,7 +433,7 @@ function RequestBodySection({
             <SchemaTree model={model} schemaName={body.schemaName} />
           ) : (
             <p className="rounded-md border border-dashed border-slate-300 px-3 py-2 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-              This body uses an anonymous schema.
+              {en.anonymousSchema}
             </p>
           )}
         </div>
@@ -470,10 +471,10 @@ function ResponsesSection({
 
   return (
     <section aria-labelledby={id} className="mt-8">
-      <SectionHeading id={id}>Responses</SectionHeading>
+      <SectionHeading id={id}>{en.responses}</SectionHeading>
       {responses.length === 0 ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-          No responses documented.
+          {en.noResponses}
         </p>
       ) : (
         <div className="mt-2 flex flex-col gap-3">
@@ -489,7 +490,7 @@ function ResponsesSection({
                   {response.status}
                 </span>
                 <p className="min-w-0 flex-1 text-sm text-slate-700 dark:text-slate-300">
-                  {response.description || 'No description'}
+                  {response.description || en.noResponseDescription}
                 </p>
               </div>
               <div className="flex flex-col gap-2 p-3">
@@ -498,7 +499,7 @@ function ResponsesSection({
                   <SchemaTree model={model} schemaName={response.schemaName} />
                 ) : (
                   <p className="text-sm text-slate-500 dark:text-slate-400">
-                    No schema documented for this response.
+                    {en.noResponseSchema}
                   </p>
                 )}
               </div>
@@ -521,10 +522,10 @@ function SecuritySection({
 
   return (
     <section aria-labelledby={id} className="mt-8">
-      <SectionHeading id={id}>Security</SectionHeading>
+      <SectionHeading id={id}>{en.security}</SectionHeading>
       {endpoint.security.length === 0 ? (
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-          No authentication requirements for this operation.
+          {en.noSecurity}
         </p>
       ) : (
         <ul className="mt-2 flex flex-col gap-2">
@@ -552,7 +553,7 @@ function SecuritySection({
                     ) : null}
                     {scopes.length > 0 ? (
                       <span className="text-xs text-slate-500 dark:text-slate-400">
-                        scopes: {scopes.join(', ')}
+                        {en.securityScopes(scopes.join(', '))}
                       </span>
                     ) : null}
                   </div>
@@ -577,10 +578,10 @@ function EndpointDetails({
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
-          No endpoint selected
+          {en.noEndpointSelected}
         </h2>
         <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-          Choose an endpoint from the sidebar or clear the search filter.
+          {en.chooseEndpointHint}
         </p>
       </div>
     )
@@ -614,7 +615,7 @@ function EndpointDetailsContent({
         </code>
         {endpoint.deprecated ? (
           <span className="rounded bg-amber-100 px-2 py-0.5 text-[0.625rem] font-semibold uppercase tracking-wide text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-            deprecated
+            {en.deprecated}
           </span>
         ) : null}
       </div>
@@ -632,7 +633,7 @@ function EndpointDetailsContent({
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
         {endpoint.operationId ? (
           <code className="rounded bg-slate-100 px-2 py-0.5 font-mono dark:bg-slate-800">
-            operationId: {endpoint.operationId}
+            {en.operationId(endpoint.operationId)}
           </code>
         ) : null}
         {endpoint.tags.map((tag) => (
@@ -647,7 +648,7 @@ function EndpointDetailsContent({
 
       <div
         role="tablist"
-        aria-label="Endpoint view"
+        aria-label={en.endpointViewLabel}
         className="mt-5 flex w-fit gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
       >
         <button
@@ -661,7 +662,7 @@ function EndpointDetailsContent({
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
           }`}
         >
-          Overview
+          {en.overview}
         </button>
         <button
           type="button"
@@ -674,7 +675,7 @@ function EndpointDetailsContent({
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
           }`}
         >
-          Code
+          {en.code}
         </button>
       </div>
 
@@ -839,9 +840,7 @@ export function Explorer({
             {model.info.title}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Version {model.info.version} ·{' '}
-            {model.endpoints.length.toLocaleString()} endpoint
-            {model.endpoints.length === 1 ? '' : 's'}
+            {en.versionSummary(model.info.version, model.endpoints.length)}
           </p>
         </div>
 
@@ -850,8 +849,8 @@ export function Explorer({
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label="AI settings"
-              title="AI settings"
+              aria-label={en.aiSettings}
+              title={en.aiSettings}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <svg
@@ -881,7 +880,7 @@ export function Explorer({
                 />
               </svg>
               <span className="hidden text-xs font-medium sm:inline">
-                AI settings
+                {en.aiSettings}
               </span>
             </button>
           ) : null}
@@ -890,7 +889,7 @@ export function Explorer({
             type="button"
             onClick={onToggleDark}
             aria-pressed={dark}
-            aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={dark ? en.switchToLightTheme : en.switchToDarkTheme}
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             {dark ? (
@@ -919,14 +918,14 @@ export function Explorer({
             onClick={() => setConfirmLoadOpen(true)}
             className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
           >
-            Load different spec
+            {en.loadDifferentSpec}
           </button>
           <ConfirmDialog
             open={confirmLoadOpen}
-            title="Load a Different Spec?"
-            message="Starting a new specification will discard your current work. Are you sure you want to continue?"
-            cancelLabel="Cancel"
-            confirmLabel="Start New Spec"
+            title={en.confirmLoadTitle}
+            message={en.confirmLoadMessage}
+            cancelLabel={en.cancel}
+            confirmLabel={en.startNewSpec}
             onCancel={() => setConfirmLoadOpen(false)}
             onConfirm={() => {
               setConfirmLoadOpen(false)
@@ -940,24 +939,23 @@ export function Explorer({
         <aside className="flex w-full shrink-0 flex-col border-b border-slate-200 bg-white md:w-80 md:border-b-0 md:border-r dark:border-slate-800 dark:bg-slate-900/40">
           <div className="p-3">
             <label htmlFor="endpoint-search" className="sr-only">
-              Search endpoints
+              {en.searchEndpointsLabel}
             </label>
             <input
               id="endpoint-search"
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search path, method, summary…"
+              placeholder={en.searchPlaceholder}
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none placeholder:text-slate-400 focus:border-sky-600 focus:ring-2 focus:ring-sky-200 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:ring-sky-500/30"
             />
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              {endpointCount.toLocaleString()} of{' '}
-              {model.endpoints.length.toLocaleString()} endpoints
+              {en.endpointCount(endpointCount, model.endpoints.length)}
             </p>
             {query.trim().length > 0 &&
             query.trim().length < SIDEBAR_SEARCH_MIN_LENGTH ? (
               <p className="mt-1 text-[0.6875rem] text-slate-400 dark:text-slate-500">
-                Type at least 3 characters to filter…
+                {en.filterHint}
               </p>
             ) : null}
           </div>
@@ -983,7 +981,7 @@ export function Explorer({
                 >
                   <LayoutGrid className="w-4 h-4" strokeWidth={1.8} />
                 </span>
-                <span>API Overview</span>
+                <span>{en.apiOverview}</span>
               </span>
               <ChevronRight
                 className={`w-4 h-4 ${overviewActive ? 'text-sky-400' : 'text-slate-500'}`}
@@ -994,7 +992,7 @@ export function Explorer({
           <div
             ref={listWrapperRef}
             role="listbox"
-            aria-label="Endpoints"
+            aria-label={en.endpointsListLabel}
             aria-activedescendant={
               isEndpointRow(rows[safeActiveIndex])
                 ? `sidebar-row-${safeActiveIndex}`
@@ -1011,7 +1009,7 @@ export function Explorer({
           >
             {rows.length === 0 ? (
               <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-                No endpoints found matching '{query.trim()}'
+                {en.noEndpointsMatching(query.trim())}
               </div>
             ) : (
               <FixedSizeList
@@ -1033,7 +1031,7 @@ export function Explorer({
             <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
               <div
                 role="tablist"
-                aria-label="Explorer view"
+                aria-label={en.explorerViewLabel}
                 className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
               >
                 <button
@@ -1049,7 +1047,7 @@ export function Explorer({
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  Details
+                  {en.details}
                 </button>
                 <button
                   type="button"
@@ -1064,7 +1062,7 @@ export function Explorer({
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  Diagram
+                  {en.diagram}
                 </button>
                 {aiSettings ? (
                   <button
@@ -1080,7 +1078,7 @@ export function Explorer({
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                     }`}
                   >
-                    AI
+                    {en.ai}
                   </button>
                 ) : null}
               </div>
@@ -1095,7 +1093,7 @@ export function Explorer({
           <div
             id={`${tabId}-panel`}
             role="tabpanel"
-            aria-label={view === 'overview' ? 'API Overview' : undefined}
+            aria-label={view === 'overview' ? en.apiOverview : undefined}
             aria-labelledby={
               view === 'overview'
                 ? undefined
@@ -1114,7 +1112,7 @@ export function Explorer({
                 model={model}
                 aiSettings={aiSettings}
                 dark={dark}
-                title="API Overview"
+                title={en.apiOverview}
                 features={['explain-api', 'suggest-flows']}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onSaveAiSettings={onSaveAiSettings}
@@ -1140,7 +1138,7 @@ export function Explorer({
               <Suspense
                 fallback={
                   <div className="flex h-full items-center justify-center text-sm text-slate-500 dark:text-slate-400">
-                    Loading diagram…
+                    {en.loadingDiagram}
                   </div>
                 }
               >

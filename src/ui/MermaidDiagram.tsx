@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type RefObject } from 'react'
+import { mermaid as en } from '../locales/en.ts'
 import { ImagePreviewDialog } from './ImagePreviewDialog.tsx'
 
 type MermaidModule = (typeof import('mermaid'))['default']
@@ -71,11 +72,7 @@ export function MermaidDiagram({
       } catch (cause) {
         if (cancelled) return
         setReady(false)
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : 'The diagram could not be rendered.',
-        )
+        setError(cause instanceof Error ? cause.message : en.renderFailed)
       }
     }
 
@@ -98,13 +95,13 @@ export function MermaidDiagram({
 
       <div
         ref={containerRef}
-        aria-label="User flow diagram"
+        aria-label={en.diagramLabel}
         onClick={(event) => {
           const svg = (event.target as Element).closest?.('svg')
           if (!svg || !containerRef.current?.contains(svg)) return
           setPreview({
             src: svgToDataUrl(svg),
-            alt: 'User flow diagram',
+            alt: en.diagramLabel,
           })
         }}
         className="overflow-auto rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900 [&_svg]:cursor-zoom-in [&_svg]:transition-opacity [&_svg:hover]:opacity-80"
@@ -112,7 +109,7 @@ export function MermaidDiagram({
 
       {!ready && !error ? (
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Rendering diagram…
+          {en.rendering}
         </p>
       ) : null}
 

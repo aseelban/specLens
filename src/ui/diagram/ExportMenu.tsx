@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from 'react'
 import type { Node as FlowNode } from '@xyflow/react'
+import { exportMenu as en } from '../../locales/en.ts'
 import {
   checkPngCanvasSize,
   downloadExport,
@@ -122,9 +123,9 @@ export function ExportMenu({
 
   function errorMessage(error: unknown): string {
     if (error instanceof Error && error.message) {
-      return `Export failed: ${error.message}`
+      return en.errors.withMessage(error.message)
     }
-    return 'Export failed. Please try again.'
+    return en.errors.generic
   }
 
   async function runExport(format: ExportFormat, scaleOverride?: PngScale) {
@@ -155,19 +156,17 @@ export function ExportMenu({
           ) ?? null
 
         if (!element) {
-          throw new Error(
-            'The diagram canvas is still loading. Wait for it to appear, then try again.',
-          )
+          throw new Error(en.errors.canvasLoading)
         }
         if (!nodes) {
-          throw new Error('There are no diagram nodes to export.')
+          throw new Error(en.errors.noNodes)
         }
 
         result = await exportDiagram(element, { ...shared, nodes })
       }
 
       await downloadExport(result)
-      showToast('success', `${result.filename} downloaded.`)
+      showToast('success', en.toast.downloaded(result.filename))
       setOpen(false)
     } catch (error: unknown) {
       if (error instanceof ExportTooLargeError) {
@@ -199,7 +198,7 @@ export function ExportMenu({
           type="button"
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-label="Export diagram"
+          aria-label={en.aria.exportDiagram}
           onClick={() => {
             setOpen((value) => !value)
             setTooLarge(null)
@@ -223,32 +222,32 @@ export function ExportMenu({
               <path d="M3 14a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z" />
             </svg>
           )}
-          {busy ? 'Exporting…' : 'Export'}
+          {busy ? en.trigger.exporting : en.trigger.export}
         </button>
 
         {open ? (
           <div
             role="dialog"
-            aria-label="Export diagram"
+            aria-label={en.aria.exportDiagram}
             aria-busy={disabled}
             className="absolute right-0 z-30 mt-1.5 w-72 rounded-xl border border-slate-200 bg-white p-3 text-left shadow-xl dark:border-slate-700 dark:bg-slate-900"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs font-semibold text-slate-900 dark:text-slate-50">
-                  Export diagram
+                  {en.dialog.title}
                 </p>
                 <p className="mt-0.5 text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                  The full graph is captured, not just the visible area.
+                  {en.dialog.subtitle}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={closeMenu}
-                aria-label="Close export menu"
+                aria-label={en.aria.closeMenu}
                 className="-mt-1 inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
               >
-                ×
+                {en.dialog.closeSymbol}
               </button>
             </div>
 
@@ -257,14 +256,14 @@ export function ExportMenu({
                 role="alert"
                 className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[0.6875rem] leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
               >
-                <p className="font-semibold">
-                  This diagram is too large for PNG
-                </p>
+                <p className="font-semibold">{en.tooLarge.title}</p>
                 <p className="mt-1">
-                  {formatPixels(tooLarge.width)} ×{' '}
-                  {formatPixels(tooLarge.height)} px exceeds the{' '}
-                  {formatPixels(tooLarge.maxDimension)} px /{' '}
-                  {formatPixels(tooLarge.maxPixels)} pixel browser limit.
+                  {en.tooLarge.dimensions(
+                    formatPixels(tooLarge.width),
+                    formatPixels(tooLarge.height),
+                    formatPixels(tooLarge.maxDimension),
+                    formatPixels(tooLarge.maxPixels),
+                  )}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <button
@@ -273,7 +272,7 @@ export function ExportMenu({
                     disabled={disabled}
                     className={secondaryButtonClass}
                   >
-                    Export SVG instead
+                    {en.tooLarge.exportSvgInstead}
                   </button>
                   {canTryOneX ? (
                     <button
@@ -285,7 +284,7 @@ export function ExportMenu({
                       disabled={disabled}
                       className={secondaryButtonClass}
                     >
-                      Try 1×
+                      {en.tooLarge.tryOneX}
                     </button>
                   ) : null}
                 </div>
@@ -298,16 +297,16 @@ export function ExportMenu({
                   id={`${scaleId}-png`}
                   className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
                 >
-                  PNG
+                  {en.png.title}
                 </h3>
                 <span className="text-[0.625rem] text-slate-400 dark:text-slate-500">
-                  Raster image
+                  {en.png.badge}
                 </span>
               </div>
 
               <div className="mt-2 flex flex-col gap-1.5">
                 <label htmlFor={scaleId} className={fieldLabelClass}>
-                  Scale
+                  {en.png.scale}
                   <select
                     id={scaleId}
                     value={pngScale}
@@ -318,14 +317,14 @@ export function ExportMenu({
                     disabled={disabled}
                     className={selectClass}
                   >
-                    <option value={1}>1×</option>
-                    <option value={2}>2×</option>
-                    <option value={4}>4×</option>
+                    <option value={1}>{en.png.scale1}</option>
+                    <option value={2}>{en.png.scale2}</option>
+                    <option value={4}>{en.png.scale4}</option>
                   </select>
                 </label>
 
                 <label htmlFor={backgroundId} className={fieldLabelClass}>
-                  Background
+                  {en.png.background}
                   <select
                     id={backgroundId}
                     value={background}
@@ -335,9 +334,9 @@ export function ExportMenu({
                     disabled={disabled}
                     className={selectClass}
                   >
-                    <option value="transparent">Transparent</option>
-                    <option value="white">White</option>
-                    <option value="dark">Dark</option>
+                    <option value="transparent">{en.png.transparent}</option>
+                    <option value="white">{en.png.white}</option>
+                    <option value="dark">{en.png.dark}</option>
                   </select>
                 </label>
               </div>
@@ -346,10 +345,10 @@ export function ExportMenu({
                 type="button"
                 onClick={() => void runExport('png')}
                 disabled={disabled}
-                aria-label="Export PNG"
+                aria-label={en.png.exportAria}
                 className={`${primaryButtonClass} mt-2`}
               >
-                {busy === 'png' ? 'Exporting PNG…' : 'Export PNG'}
+                {busy === 'png' ? en.png.exporting : en.png.export}
               </button>
             </section>
 
@@ -361,23 +360,23 @@ export function ExportMenu({
                   id={`${scaleId}-svg`}
                   className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
                 >
-                  SVG
+                  {en.svg.title}
                 </h3>
                 <span className="text-[0.625rem] text-slate-400 dark:text-slate-500">
-                  Vector
+                  {en.svg.badge}
                 </span>
               </div>
               <p className="mt-1 text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                Keeps text and edge styles sharp at any size.
+                {en.svg.description}
               </p>
               <button
                 type="button"
                 onClick={() => void runExport('svg')}
                 disabled={disabled}
-                aria-label="Export SVG"
+                aria-label={en.svg.exportAria}
                 className={`${primaryButtonClass} mt-2`}
               >
-                {busy === 'svg' ? 'Exporting SVG…' : 'Export SVG'}
+                {busy === 'svg' ? en.svg.exporting : en.svg.export}
               </button>
             </section>
 
@@ -389,10 +388,10 @@ export function ExportMenu({
                   id={`${scaleId}-pdf`}
                   className="text-[0.6875rem] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
                 >
-                  PDF
+                  {en.pdf.title}
                 </h3>
                 <span className="text-[0.625rem] text-slate-400 dark:text-slate-500">
-                  Printable
+                  {en.pdf.badge}
                 </span>
               </div>
 
@@ -400,7 +399,7 @@ export function ExportMenu({
                 htmlFor={pdfPageSizeId}
                 className={`${fieldLabelClass} mt-2`}
               >
-                Page size
+                {en.pdf.pageSize}
                 <select
                   id={pdfPageSizeId}
                   value={pdfPageSize}
@@ -410,21 +409,21 @@ export function ExportMenu({
                   disabled={disabled}
                   className={selectClass}
                 >
-                  <option value="fit">Fit diagram</option>
-                  <option value="a4-landscape">A4 landscape</option>
+                  <option value="fit">{en.pdf.fitDiagram}</option>
+                  <option value="a4-landscape">{en.pdf.a4Landscape}</option>
                 </select>
               </label>
               <p className="mt-1 text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                The header includes the API title, version, and export date.
+                {en.pdf.description}
               </p>
               <button
                 type="button"
                 onClick={() => void runExport('pdf')}
                 disabled={disabled}
-                aria-label="Export PDF"
+                aria-label={en.pdf.exportAria}
                 className={`${primaryButtonClass} mt-2`}
               >
-                {busy === 'pdf' ? 'Exporting PDF…' : 'Export PDF'}
+                {busy === 'pdf' ? en.pdf.exporting : en.pdf.export}
               </button>
             </section>
           </div>
@@ -445,10 +444,10 @@ export function ExportMenu({
           <button
             type="button"
             onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
+            aria-label={en.toast.dismiss}
             className="-mr-1 -mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-current opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current"
           >
-            ×
+            {en.toast.closeSymbol}
           </button>
         </div>
       ) : null}

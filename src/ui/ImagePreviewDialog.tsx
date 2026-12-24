@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { imagePreview as en } from '../locales/en.ts'
 
 type ImagePreviewDialogProps = {
   src: string
@@ -50,19 +51,19 @@ export function ImagePreviewDialog({
             id={titleId}
             className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-slate-50"
           >
-            {alt || 'Image preview'}
+            {alt || en.defaultTitle}
           </h2>
           <div className="flex shrink-0 items-center gap-1">
             <div
               role="group"
-              aria-label="Zoom"
+              aria-label={en.zoom}
               className="flex items-center rounded-lg border border-slate-200 p-0.5 dark:border-slate-700"
             >
               <button
                 type="button"
                 onClick={() => setZoom((value) => clamp(value - ZOOM_STEP))}
                 disabled={zoom <= MIN_ZOOM}
-                aria-label="Zoom out"
+                aria-label={en.zoomOut}
                 className={controlClass}
               >
                 −
@@ -70,7 +71,7 @@ export function ImagePreviewDialog({
               <button
                 type="button"
                 onClick={() => setZoom(1)}
-                aria-label="Reset zoom"
+                aria-label={en.resetZoom}
                 className={`${controlClass} tabular-nums`}
               >
                 {Math.round(zoom * 100)}%
@@ -79,7 +80,7 @@ export function ImagePreviewDialog({
                 type="button"
                 onClick={() => setZoom((value) => clamp(value + ZOOM_STEP))}
                 disabled={zoom >= MAX_ZOOM}
-                aria-label="Zoom in"
+                aria-label={en.zoomIn}
                 className={controlClass}
               >
                 +
@@ -88,7 +89,7 @@ export function ImagePreviewDialog({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close image preview"
+              aria-label={en.close}
               className="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               ×

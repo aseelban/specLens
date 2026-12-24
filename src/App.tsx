@@ -7,17 +7,12 @@ import type { SpecFileInput } from './core/refs/bundleFiles.ts'
 import { InputScreen } from './ui/InputScreen.tsx'
 import { API_MODEL_QUERY_KEY, localStoragePersister } from './ui/queryClient.ts'
 import { useSpecWorker } from './ui/useSpecWorker.ts'
+import { app as en } from './locales/en.ts'
 
 type LoadedSpec = {
   rawText: string
   sourceName: string
 }
-
-const ERROR_KIND_LABEL = {
-  invalid: 'Invalid specification',
-  unsupported: 'Not supported yet',
-  unresolved: 'Missing reference',
-} as const
 
 function initialDarkMode(): boolean {
   if (typeof window === 'undefined') return false
@@ -136,9 +131,7 @@ export default function App() {
 
           <div className="w-full max-w-sm">
             <div className="flex items-baseline justify-between gap-3">
-              <p className="text-sm font-medium">
-                Parsing and validating the spec…
-              </p>
+              <p className="text-sm font-medium">{en.loading.status}</p>
               <p className="shrink-0 font-mono text-xs text-slate-500 dark:text-slate-400">
                 {progress?.percent ?? 0}%
               </p>
@@ -146,7 +139,7 @@ export default function App() {
 
             <div
               role="progressbar"
-              aria-label="Spec loading progress"
+              aria-label={en.loading.progressLabel}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={progress?.percent ?? 0}
@@ -159,13 +152,12 @@ export default function App() {
             </div>
 
             <p className="mt-2 min-h-5 text-xs text-slate-500 dark:text-slate-400">
-              {progress?.message ?? 'Preparing the worker…'}
+              {progress?.message ?? en.loading.preparingWorker}
             </p>
           </div>
 
           <p className="max-w-md text-xs text-slate-400 dark:text-slate-500">
-            Parsing and model building run in a background worker, so large
-            documents (5–20 MB) do not freeze this page.
+            {en.loading.workerNote}
           </p>
         </div>
       ) : error ? (
@@ -175,15 +167,15 @@ export default function App() {
         >
           <header>
             <p className="text-sm font-medium tracking-wide text-rose-700 dark:text-rose-400">
-              Could not load this spec
+              {en.error.kicker}
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-              Fix these problems and try again
+              {en.error.heading}
             </h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              SpecLens could not validate{' '}
-              <span className="font-medium">{source?.sourceName}</span>. The
-              document stays in your browser.
+              {en.error.validatePrefix}{' '}
+              <span className="font-medium">{source?.sourceName}</span>
+              {en.error.validateSuffix}
             </p>
           </header>
 
@@ -195,7 +187,7 @@ export default function App() {
               >
                 {issue.kind ? (
                   <p className="mb-0.5 text-[0.6875rem] font-semibold uppercase tracking-wide opacity-75">
-                    {ERROR_KIND_LABEL[issue.kind]}
+                    {en.errorKind[issue.kind]}
                   </p>
                 ) : null}
                 <p>{issue.message}</p>
@@ -214,7 +206,7 @@ export default function App() {
               onClick={loadDifferentSpec}
               className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
             >
-              Load a different spec
+              {en.error.loadDifferentSpec}
             </button>
           </div>
         </section>

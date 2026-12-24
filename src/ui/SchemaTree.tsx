@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { ApiModel, SchemaRef } from '../core/model.ts'
 import { schemaTypeLabel } from '../core/schemaLabel.ts'
+import { schemaTree as en } from '../locales/en.ts'
 
 type SchemaTreeProps = {
   model: ApiModel
@@ -100,7 +101,7 @@ function EnumValues({ values }: { values: NonNullable<SchemaRef['enum']> }) {
       ))}
       {hidden > 0 ? (
         <span className="px-1 text-xs text-slate-500 dark:text-slate-400">
-          +{hidden} more
+          {en.moreValues(hidden)}
         </span>
       ) : null}
     </div>
@@ -155,7 +156,7 @@ function SchemaNodeView({
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
             aria-controls={bodyId}
-            aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
+            aria-label={open ? en.collapse(name) : en.expand(name)}
             className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
             <Chevron open={open} />
@@ -188,20 +189,20 @@ function SchemaNodeView({
                     : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
                 }`}
               >
-                {required ? 'required' : 'optional'}
+                {required ? en.required : en.optional}
               </span>
             ) : null}
             {resolved.cycle ? (
               <span
                 className="rounded bg-violet-100 px-1.5 py-0.5 text-[0.625rem] font-medium uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
-                title="This reference points back to a schema already open in the tree."
+                title={en.circularTitle}
               >
-                circular
+                {en.circular}
               </span>
             ) : null}
             {content.kind === 'enum' && enumValues.length > 0 ? (
               <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.625rem] font-medium uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                enum
+                {en.enum}
               </span>
             ) : null}
           </div>
@@ -263,7 +264,7 @@ export function SchemaTree({
   if (!schema) {
     return (
       <p className="rounded-md border border-dashed border-slate-300 px-3 py-2 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
-        Schema “{schemaName}” is not defined in this document.
+        {en.missingSchema(schemaName)}
       </p>
     )
   }
@@ -271,7 +272,7 @@ export function SchemaTree({
   return (
     <div
       role="tree"
-      aria-label={`Schema ${schemaName}`}
+      aria-label={en.treeLabel(schemaName)}
       className={`rounded-lg border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900/60 ${className}`}
     >
       <SchemaNodeView

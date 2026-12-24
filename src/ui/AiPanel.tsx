@@ -31,6 +31,7 @@ import { MarkdownRenderer } from './MarkdownRenderer.tsx'
 import { MermaidDiagram } from './MermaidDiagram.tsx'
 import { modelCacheKey } from './modelKey.ts'
 import { hashString, usePersistedState } from './usePersistedState.ts'
+import { aiPanel as en } from '../locales/en.ts'
 
 type CachedAiResult = {
   output: string
@@ -62,18 +63,18 @@ type Phase = 'idle' | 'confirm' | 'streaming' | 'done' | 'error'
 const FEATURES: Array<{ id: FeatureId; label: string; hint: string }> = [
   {
     id: 'explain-api',
-    label: 'Explain this API',
-    hint: 'A plain-language overview grouped by business feature.',
+    label: en.featureExplainApiLabel,
+    hint: en.featureExplainApiHint,
   },
   {
     id: 'explain-endpoint',
-    label: 'Explain this endpoint',
-    hint: 'What it does, when to call it, and schema gotchas.',
+    label: en.featureExplainEndpointLabel,
+    hint: en.featureExplainEndpointHint,
   },
   {
     id: 'suggest-flows',
-    label: 'Suggest user flows',
-    hint: 'Ordered user flows rendered as a Mermaid diagram.',
+    label: en.featureSuggestFlowsLabel,
+    hint: en.featureSuggestFlowsHint,
   },
 ]
 
@@ -123,7 +124,7 @@ const STEP_STATUS_ICON = {
 function AnalysisProgress({ steps }: { steps: AnalysisStep[] }) {
   return (
     <ol
-      aria-label="Analysis progress"
+      aria-label={en.analysisProgressAriaLabel}
       className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900"
     >
       {steps.map((step, index) => (
@@ -155,7 +156,7 @@ export function AiPanel({
   aiSettings,
   endpoint,
   dark,
-  title = 'AI assistant',
+  title = en.defaultTitle,
   features = ALL_FEATURES,
   onOpenSettings,
   onSaveAiSettings,
@@ -200,7 +201,7 @@ export function AiPanel({
   const diagramRef = useRef<HTMLDivElement>(null)
 
   const providerOption = getProviderOption(aiSettings.providerId)
-  const providerName = providerOption?.name ?? 'the selected provider'
+  const providerName = providerOption?.name ?? en.providerFallbackName
   const isLocal = aiSettings.providerId === 'local'
   const configured = isLocal
     ? true
@@ -330,19 +331,17 @@ export function AiPanel({
     setLocalContextMessages(null)
 
     if (feature === 'explain-endpoint' && !selectedEndpoint) {
-      setError('Choose an endpoint to explain.')
+      setError(en.chooseEndpointError)
       return
     }
     if (!currentMessages) {
-      setError('Choose an endpoint to explain.')
+      setError(en.chooseEndpointError)
       return
     }
 
     if (isLocal) {
       if (!localAiService.isReady) {
-        setError(
-          'Activate Free Local AI first (it downloads once, then runs on your device).',
-        )
+        setError(en.activateLocalAiError)
         return
       }
 
@@ -384,7 +383,7 @@ export function AiPanel({
       })
     } catch (cause) {
       setPhase('error')
-      setError(cause instanceof Error ? cause.message : 'Invalid AI settings.')
+      setError(cause instanceof Error ? cause.message : en.invalidSettingsError)
       return
     }
 
@@ -449,10 +448,10 @@ export function AiPanel({
     } catch (cause) {
       if (controller.signal.aborted) {
         setPhase('idle')
-        setError('Request cancelled.')
+        setError(en.requestCancelledError)
       } else {
         setPhase('error')
-        setError(cause instanceof Error ? cause.message : 'The request failed.')
+        setError(cause instanceof Error ? cause.message : en.requestFailedError)
       }
     } finally {
       abortRef.current = null
@@ -474,24 +473,20 @@ export function AiPanel({
           {title}
         </h2>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Spec content (a compact summary, not the raw file) is sent to{' '}
-          {providerName}. Your key goes directly from your browser to the
-          provider.
+          {en.privacyNotice(providerName)}
         </p>
       </div>
 
       {!configured ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-          <p className="font-medium">AI is not configured yet.</p>
-          <p className="mt-1 text-xs">
-            Choose a provider and add your API key to use these features.
-          </p>
+          <p className="font-medium">{en.notConfiguredTitle}</p>
+          <p className="mt-1 text-xs">{en.notConfiguredHint}</p>
           <button
             type="button"
             onClick={onOpenSettings}
             className={`${secondaryButtonClass} mt-3`}
           >
-            Open AI settings
+            {en.openAiSettings}
           </button>
         </div>
       ) : null}
@@ -500,7 +495,7 @@ export function AiPanel({
         {onSaveAiSettings ? (
           <div
             role="group"
-            aria-label="AI provider mode"
+            aria-label={en.providerModeAriaLabel}
             className="flex w-fit gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
           >
             <button
@@ -513,7 +508,7 @@ export function AiPanel({
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
-              Free Local AI (No API Key)
+              {en.freeLocalAiLabel}
             </button>
             <button
               type="button"
@@ -525,7 +520,7 @@ export function AiPanel({
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
-              Bring Your Own Key
+              {en.byokLabel}
             </button>
           </div>
         ) : null}
@@ -535,7 +530,7 @@ export function AiPanel({
         {visibleFeatures.length > 1 ? (
           <div
             role="group"
-            aria-label="AI feature"
+            aria-label={en.featureGroupAriaLabel}
             className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
           >
             {visibleFeatures.map((item) => {
@@ -565,7 +560,7 @@ export function AiPanel({
 
         {feature === 'explain-endpoint' ? (
           <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Endpoint
+            {en.endpointLabel}
             <select
               value={endpointId}
               onChange={(event) => {
@@ -591,7 +586,7 @@ export function AiPanel({
               disabled={!configured}
               className={primaryButtonClass}
             >
-              {phase === 'error' ? 'Try again' : 'Generate'}
+              {phase === 'error' ? en.tryAgain : en.generate}
             </button>
             {error ? (
               <p
@@ -611,41 +606,39 @@ export function AiPanel({
         {phase === 'confirm' ? (
           <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-3 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
             <p className="font-semibold">
-              Estimated input: ~{estimate.toLocaleString()} tokens
+              {en.estimatedInput(estimate.toLocaleString())}
             </p>
             <p className="mt-1">
-              Provider: {providerName} · Model:{' '}
+              {en.providerAndModel(providerName)}{' '}
               <code className="font-mono">{aiSettings.model}</code>
               {selectedModelInfo?.inputUsdPer1M !== undefined &&
               estimatedInputCost !== null ? (
                 <>
                   {' '}
-                  · Input {formatUsdPer1M(selectedModelInfo.inputUsdPer1M)}/1M
-                  tokens · est. input cost ~$
-                  {estimatedInputCost < 0.01
-                    ? estimatedInputCost.toFixed(4)
-                    : estimatedInputCost.toFixed(2)}
+                  {en.confirmPricing(
+                    formatUsdPer1M(selectedModelInfo.inputUsdPer1M),
+                    estimatedInputCost < 0.01
+                      ? estimatedInputCost.toFixed(4)
+                      : estimatedInputCost.toFixed(2),
+                  )}
                 </>
               ) : null}
             </p>
-            <p className="mt-1">
-              A compact summary of your spec will be sent to {providerName}.
-              Nothing passes through our servers.
-            </p>
+            <p className="mt-1">{en.confirmPrivacyNotice(providerName)}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => void send()}
                 className={primaryButtonClass}
               >
-                Send to provider
+                {en.sendToProvider}
               </button>
               <button
                 type="button"
                 onClick={reset}
                 className={secondaryButtonClass}
               >
-                Cancel
+                {en.cancel}
               </button>
             </div>
           </div>
@@ -662,16 +655,14 @@ export function AiPanel({
                   aria-hidden="true"
                   className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-sky-600 dark:border-slate-500 dark:border-t-sky-400"
                 />
-                {steps.length > 1
-                  ? 'Analyzing the API…'
-                  : 'Streaming response…'}
+                {steps.length > 1 ? en.analyzingApi : en.streamingResponse}
               </p>
               <button
                 type="button"
                 onClick={cancel}
                 className={secondaryButtonClass}
               >
-                Cancel
+                {en.cancel}
               </button>
             </div>
             {steps.length > 1 ? <AnalysisProgress steps={steps} /> : null}
@@ -679,7 +670,9 @@ export function AiPanel({
               {output ? (
                 <MarkdownRenderer content={output} />
               ) : (
-                <p className="text-sm text-slate-400">…</p>
+                <p className="text-sm text-slate-400">
+                  {en.streamingPlaceholder}
+                </p>
               )}
             </div>
           </div>
@@ -692,7 +685,7 @@ export function AiPanel({
                 <div className="flex flex-wrap items-center gap-2">
                   <div
                     role="group"
-                    aria-label="Diagram type"
+                    aria-label={en.diagramTypeAriaLabel}
                     className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
                   >
                     {(['flowchart', 'sequence'] as const).map((kind) => (
@@ -707,7 +700,7 @@ export function AiPanel({
                             : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                         }`}
                       >
-                        {kind === 'flowchart' ? 'Flowchart' : 'Sequence'}
+                        {kind === 'flowchart' ? en.flowchart : en.sequence}
                       </button>
                     ))}
                   </div>
@@ -771,7 +764,7 @@ export function AiPanel({
                 onClick={reset}
                 className={secondaryButtonClass}
               >
-                New request
+                {en.newRequest}
               </button>
             </div>
           </div>

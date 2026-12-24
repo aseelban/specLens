@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import type { SpecFileInput } from '../core/refs/bundleFiles.ts'
+import { input as en } from '../locales/en.ts'
 import petstoreSpec from '../../tests/fixtures/petstore.yaml?raw'
 
 const SPEC_FILE = /\.(json|ya?ml)$/i
@@ -50,9 +51,9 @@ function sourceNameFromUrl(target: string): string {
 }
 
 const TABS: Array<{ id: InputTab; label: string }> = [
-  { id: 'upload', label: 'Upload File' },
-  { id: 'paste', label: 'Paste Spec' },
-  { id: 'url', label: 'Fetch URL' },
+  { id: 'upload', label: en.tabs.upload },
+  { id: 'paste', label: en.tabs.paste },
+  { id: 'url', label: en.tabs.url },
 ]
 
 function tabClass(selected: boolean): string {
@@ -78,7 +79,7 @@ export function InputScreen({
 
   async function loadFile(file: File) {
     if (!isSpecFile(file)) {
-      setError('Use a .json, .yaml, or .yml file, or paste the spec instead.')
+      setError(en.errors.invalidFileType)
       return
     }
 
@@ -87,16 +88,12 @@ export function InputScreen({
     try {
       const text = await file.text()
       if (!text.trim()) {
-        setError(
-          'That file is empty. Drop another file or paste the spec instead.',
-        )
+        setError(en.errors.emptyFile)
         return
       }
       onSpecLoaded(text, file.name)
     } catch {
-      setError(
-        'Could not read that file. Drop another file or paste the spec instead.',
-      )
+      setError(en.errors.readFileFailed)
     } finally {
       setLoading(false)
     }
@@ -106,9 +103,7 @@ export function InputScreen({
     const archive = list.find((file) => ARCHIVE_FILE.test(file.name))
     if (archive) {
       if (list.length > 1) {
-        setError(
-          'Upload a ZIP archive by itself, not together with other files.',
-        )
+        setError(en.errors.zipAlone)
         return
       }
       setError(null)
@@ -116,9 +111,7 @@ export function InputScreen({
       try {
         onArchiveLoaded(await archive.arrayBuffer(), archive.name)
       } catch {
-        setError(
-          'Could not read that ZIP archive. Try again or upload the files instead.',
-        )
+        setError(en.errors.readZipFailed)
       } finally {
         setLoading(false)
       }
@@ -132,9 +125,7 @@ export function InputScreen({
 
     const invalid = list.find((file) => !isSpecFile(file))
     if (invalid) {
-      setError(
-        `"${invalid.name}" is not a .json, .yaml, or .yml file. Select only the spec files.`,
-      )
+      setError(en.errors.fileNotSpec(invalid.name))
       return
     }
 
@@ -149,17 +140,15 @@ export function InputScreen({
       )
       const empty = inputs.find((input) => !input.text.trim())
       if (empty) {
-        setError(`"${empty.path}" is empty. Remove it and try again.`)
+        setError(en.errors.emptyFileInList(empty.path))
         return
       }
       onSpecFilesLoaded(
         inputs,
-        `${inputs[0]!.path} + ${inputs.length - 1} more`,
+        en.sourceName.moreFiles(inputs[0]!.path, inputs.length - 1),
       )
     } catch {
-      setError(
-        'Could not read those files. Try again or paste the spec instead.',
-      )
+      setError(en.errors.readFilesFailed)
     } finally {
       setLoading(false)
     }
@@ -191,7 +180,7 @@ export function InputScreen({
     setDragOver(false)
     const files = Array.from(event.dataTransfer.files)
     if (files.length === 0) {
-      setError('Drop a .json, .yaml, or .yml file, or paste the spec instead.')
+      setError(en.errors.dropFile)
       return
     }
     void loadFiles(files)
@@ -207,7 +196,7 @@ export function InputScreen({
   function onPasteSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!paste.trim()) {
-      setError('Paste a spec first.')
+      setError(en.errors.pasteEmpty)
       return
     }
     setError(null)
@@ -218,7 +207,7 @@ export function InputScreen({
     event.preventDefault()
     const target = url.trim()
     if (!target) {
-      setError('Enter a URL to load.')
+      setError(en.errors.urlEmpty)
       return
     }
 
@@ -227,24 +216,18 @@ export function InputScreen({
     try {
       const response = await fetch(target)
       if (!response.ok) {
-        setError(
-          `Could not load that URL (HTTP ${response.status}). Upload the file or paste the spec instead.`,
-        )
+        setError(en.errors.urlHttp(response.status))
         return
       }
       const text = await response.text()
       if (!text.trim()) {
-        setError(
-          'That URL returned an empty document. Upload the file or paste the spec instead.',
-        )
+        setError(en.errors.urlEmptyDocument)
         return
       }
       onSpecFilesLoaded([{ path: target, text }], sourceNameFromUrl(target))
     } catch {
       // fetch throws TypeError for CORS failures and most network errors.
-      setError(
-        'Could not fetch that URL. Browsers block many cross-origin spec URLs (CORS) and offline requests fail the same way. Upload the file or paste the spec instead — those stay on this device.',
-      )
+      setError(en.errors.urlFetchFailed)
     } finally {
       setLoading(false)
     }
@@ -275,26 +258,25 @@ export function InputScreen({
             className="h-7 w-7 shrink-0"
           />
           <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-50">
-            SpecLens
+            {en.appName}
           </span>
           <span className="rounded-full border border-slate-300 px-2 py-0.5 text-[0.625rem] font-medium text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            Local &amp; Open Source
+            {en.localOpenSource}
           </span>
         </div>
 
         <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
-          Understand any OpenAPI spec in seconds
+          {en.heroHeading}
         </h1>
         <p className="mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
-          Visualize schemas and get plain-English endpoint explanations—100% in
-          your browser.
+          {en.heroDescription}
         </p>
       </header>
 
       <div className="mt-6 w-full rounded-xl border border-slate-800 bg-slate-900/70 p-1.5 shadow-lg backdrop-blur">
         <div
           role="tablist"
-          aria-label="Spec input method"
+          aria-label={en.inputMethodLabel}
           className="flex gap-1 rounded-lg bg-slate-950/60 p-1"
         >
           {TABS.map((item) => (
@@ -317,7 +299,7 @@ export function InputScreen({
               <div
                 role="button"
                 tabIndex={0}
-                aria-label="Upload spec file"
+                aria-label={en.upload.ariaLabel}
                 onClick={openFilePicker}
                 onKeyDown={onDropzoneKeyDown}
                 onDragEnter={onDragOver}
@@ -342,23 +324,28 @@ export function InputScreen({
                   <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
                 </svg>
                 <p className="text-sm text-slate-300">
-                  Drop your{' '}
-                  <span className="font-medium text-slate-100">.json</span> or{' '}
-                  <span className="font-medium text-slate-100">.yaml</span> file
-                  here, or{' '}
+                  {en.upload.dropPrefix}{' '}
+                  <span className="font-medium text-slate-100">
+                    {en.upload.jsonExtension}
+                  </span>{' '}
+                  {en.upload.or}{' '}
+                  <span className="font-medium text-slate-100">
+                    {en.upload.yamlExtension}
+                  </span>{' '}
+                  {en.upload.dropSuffix}{' '}
                   <span className="font-medium text-sky-400 underline underline-offset-2">
-                    click to browse
+                    {en.upload.clickToBrowse}
                   </span>
                 </p>
                 <p className="text-[0.6875rem] text-slate-500">
-                  .json · .yaml · .yml · .zip — read locally, never uploaded
+                  {en.upload.formatsHint}
                 </p>
               </div>
               <input
                 ref={fileInputRef}
                 type="file"
                 multiple
-                aria-label="Spec file input"
+                aria-label={en.upload.fileInputLabel}
                 accept=".json,.yaml,.yml,.zip,application/json,application/yaml,text/yaml,application/zip"
                 onChange={onFileChange}
                 disabled={loading}
@@ -370,7 +357,7 @@ export function InputScreen({
           {tab === 'paste' ? (
             <form className="flex flex-col gap-3" onSubmit={onPasteSubmit}>
               <label htmlFor="spec-paste" className="sr-only">
-                Paste a spec
+                {en.paste.label}
               </label>
               <textarea
                 id="spec-paste"
@@ -378,7 +365,7 @@ export function InputScreen({
                 value={paste}
                 onChange={(event) => setPaste(event.target.value)}
                 spellCheck={false}
-                placeholder="openapi: 3.0.3"
+                placeholder={en.paste.placeholder}
                 disabled={loading}
               />
               <div className="flex justify-end">
@@ -387,7 +374,7 @@ export function InputScreen({
                   className={primaryButtonClass}
                   disabled={loading}
                 >
-                  Visualize Spec
+                  {en.paste.submit}
                 </button>
               </div>
             </form>
@@ -397,7 +384,7 @@ export function InputScreen({
             <form className="flex flex-col gap-2" onSubmit={onUrlSubmit}>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <label htmlFor="spec-url" className="sr-only">
-                  Spec URL
+                  {en.url.label}
                 </label>
                 <input
                   id="spec-url"
@@ -414,12 +401,10 @@ export function InputScreen({
                   className={`${secondaryButtonClass} shrink-0`}
                   disabled={loading}
                 >
-                  Load from URL
+                  {en.url.submit}
                 </button>
               </div>
-              <p className="text-[0.6875rem] text-slate-500">
-                Fetched directly from your browser — the host must allow CORS.
-              </p>
+              <p className="text-[0.6875rem] text-slate-500">{en.url.hint}</p>
             </form>
           ) : null}
         </div>
@@ -431,12 +416,12 @@ export function InputScreen({
         disabled={loading}
         className="mt-4 text-xs text-slate-400 underline-offset-4 transition hover:text-sky-400 hover:underline disabled:opacity-60 dark:text-slate-500"
       >
-        Try the Petstore example
+        {en.exampleButton}
       </button>
 
       {loading ? (
         <p role="status" className="mt-3 text-xs text-slate-400">
-          Loading spec…
+          {en.loading}
         </p>
       ) : null}
       {error ? (

@@ -17,6 +17,7 @@ import {
   type WorkerPhase,
   type WorkerResponse,
 } from '../workers/protocol.ts'
+import { worker as en } from '../locales/en.ts'
 
 export type SpecWorkerStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -64,7 +65,7 @@ type PendingContext = {
 }
 
 function cancelledError(): Error {
-  const error = new Error('The worker request was cancelled.')
+  const error = new Error(en.cancelled)
   error.name = 'AbortError'
   return error
 }
@@ -188,15 +189,14 @@ export function useSpecWorker(): UseSpecWorkerResult {
       activeLoadId.current = id
 
       setStatus('loading')
-      setProgress({ phase: 'parse', percent: 0, message: 'Starting…' })
+      setProgress({ phase: 'parse', percent: 0, message: en.starting })
       setModel(null)
       setError(null)
 
       if (typeof Worker === 'undefined') {
         setError([
           {
-            message:
-              'This browser does not support Web Workers, so the spec cannot be parsed in the background.',
+            message: en.unsupported,
             path: '$',
           },
         ])
@@ -214,7 +214,7 @@ export function useSpecWorker(): UseSpecWorkerResult {
       } catch (cause) {
         setError([
           {
-            message: `The spec worker could not start: ${messageOf(cause)}`,
+            message: en.startFailed(messageOf(cause)),
             path: '$',
           },
         ])
@@ -232,7 +232,7 @@ export function useSpecWorker(): UseSpecWorkerResult {
           setModel(null)
           setError([
             {
-              message: 'The spec worker sent an unexpected message.',
+              message: en.unexpectedMessage,
               path: '$',
             },
           ])
@@ -251,7 +251,7 @@ export function useSpecWorker(): UseSpecWorkerResult {
         worker.terminate()
         if (workerRef.current === worker) workerRef.current = null
 
-        const crashMessage = event.message || 'The spec worker crashed.'
+        const crashMessage = event.message || en.crashed
 
         for (const pending of pendingLayouts.current.values()) {
           pending.reject(new Error(crashMessage))
@@ -308,7 +308,7 @@ export function useSpecWorker(): UseSpecWorkerResult {
     return new Promise<DiagramGraphResult>((resolve, reject) => {
       const worker = workerRef.current
       if (!worker) {
-        reject(new Error('Load a spec before laying out the diagram.'))
+        reject(new Error(en.layoutWithoutSpec))
         return
       }
 
@@ -325,7 +325,7 @@ export function useSpecWorker(): UseSpecWorkerResult {
     return new Promise<string>((resolve, reject) => {
       const worker = workerRef.current
       if (!worker) {
-        reject(new Error('Load a spec before requesting endpoint context.'))
+        reject(new Error(en.contextWithoutSpec))
         return
       }
 

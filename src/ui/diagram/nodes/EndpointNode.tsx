@@ -1,5 +1,6 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import type { EndpointGraphNode } from '../../../core/graph.ts'
+import { diagramNodes as en } from '../../../locales/en.ts'
 import { MethodBadge } from '../../MethodBadge.tsx'
 import { methodCardClass } from '../../methodStyles.ts'
 
@@ -31,9 +32,9 @@ export function EndpointNode({ data, selected }: NodeProps<EndpointGraphNode>) {
       </div>
       <p
         className="mt-0.5 truncate text-[0.625rem] text-slate-500 dark:text-slate-400"
-        title={data.summary ?? 'No summary'}
+        title={data.summary ?? en.endpoint.noSummary}
       >
-        {data.summary ?? 'No summary'}
+        {data.summary ?? en.endpoint.noSummary}
       </p>
     </div>
   )

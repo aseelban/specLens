@@ -6,6 +6,7 @@ import {
   type LocalAiSupport,
 } from '../ai/localAiService.ts'
 import { LOCAL_MODEL_ID } from '../ai/models.ts'
+import { localAi as en } from '../locales/en.ts'
 
 const subscribe = (listener: () => void) => localAiService.subscribe(listener)
 const getSnapshot = (): LocalAiSnapshot => localAiService.getState()
@@ -51,9 +52,9 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-            Free Local AI{' '}
+            {en.cardTitle}{' '}
             <span className="font-normal text-slate-500 dark:text-slate-400">
-              (Browser-based — No API Key)
+              {en.cardSubtitle}
             </span>
           </p>
           <p className="mt-0.5 font-mono text-[0.6875rem] text-slate-400 dark:text-slate-500">
@@ -67,7 +68,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
               aria-hidden="true"
               className="h-2 w-2 rounded-full bg-emerald-500"
             />
-            Local AI Ready
+            {en.readyStatus}
           </span>
         ) : null}
       </div>
@@ -77,17 +78,13 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
             {cached ? (
               <>
-                This model is already downloaded in your browser.{' '}
-                <span className="font-medium">Activate</span> to load it into
-                memory — no download needed.
+                {en.cachedDescriptionPrefix}{' '}
+                <span className="font-medium">{en.cachedActivate}</span>{' '}
+                {en.cachedDescriptionSuffix}
               </>
             ) : (
               <>
-                <em>
-                  Runs privately on your device using WebGPU. Requires a
-                  one-time ~1.1GB download cached in your browser.
-                </em>{' '}
-                Nothing is sent to a server.
+                <em>{en.downloadNote}</em> {en.nothingSent}
               </>
             )}
           </p>
@@ -98,7 +95,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
               onClick={() => void localAiService.initialize()}
               className={primaryButtonClass}
             >
-              {cached ? 'Activate Local AI' : 'Activate & Download Model'}
+              {cached ? en.activateLocalAi : en.activateAndDownload}
             </button>
           </div>
         </>
@@ -113,7 +110,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
             aria-hidden="true"
             className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-sky-600 dark:border-slate-600 dark:border-t-sky-400"
           />
-          Checking for WebGPU support…
+          {en.checkingSupport}
         </p>
       ) : null}
 
@@ -121,15 +118,15 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-xs font-medium text-slate-700 dark:text-slate-200">
-              Downloading model…
+              {en.downloading}
             </p>
             <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
-              {progress?.percentage ?? 0}%
+              {en.percent(progress?.percentage ?? 0)}
             </p>
           </div>
           <div
             role="progressbar"
-            aria-label="Local model download progress"
+            aria-label={en.downloadProgressAriaLabel}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progress?.percentage ?? 0}
@@ -141,8 +138,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
             />
           </div>
           <p className="mt-1.5 min-h-4 text-[0.6875rem] text-slate-500 dark:text-slate-400">
-            {progress?.text ?? 'Preparing…'} Keep this tab open while it
-            downloads.
+            {progress?.text ?? en.preparing} {en.keepTabOpen}
           </p>
         </div>
       ) : null}
@@ -150,15 +146,14 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
       {state === 'ready' ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            The model is loaded and running locally. Unload it to free GPU/RAM
-            when you are done.
+            {en.readyDescription}
           </p>
           <button
             type="button"
             onClick={() => void localAiService.unloadModel()}
             className={secondaryButtonClass}
           >
-            Unload from RAM
+            {en.unloadFromRam}
           </button>
         </div>
       ) : null}
@@ -169,7 +164,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
             role="alert"
             className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200"
           >
-            {error ?? 'The local model could not be loaded.'}
+            {error ?? en.errorFallback}
           </p>
           <div>
             <button
@@ -177,7 +172,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
               onClick={() => void localAiService.initialize()}
               className={secondaryButtonClass}
             >
-              Try again
+              {en.tryAgain}
             </button>
           </div>
         </div>
@@ -193,38 +188,39 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
           support.reason === 'insufficient_limits' ? (
             <>
               <p className="text-sm font-semibold">
-                Local In-Browser AI is not supported in this browser
+                {en.insufficientLimitsTitle}
               </p>
               <p>
-                Your browser&apos;s WebGPU engine limits shader storage buffers
-                to {support.currentLimit} (
-                {REQUIRED_STORAGE_BUFFERS_PER_SHADER_STAGE} required by WebLLM)
+                {en.insufficientLimitsPrefix(
+                  support.currentLimit,
+                  REQUIRED_STORAGE_BUFFERS_PER_SHADER_STAGE,
+                )}
                 {support.isFirefox ? (
                   <>
-                    —a known limitation in <strong>Firefox</strong> and older
-                    integrated GPUs.
+                    {en.firefoxLimitationBefore}
+                    <strong>{en.firefoxName}</strong>
+                    {en.firefoxLimitationAfter}
                   </>
                 ) : (
-                  '—a known limitation of some browsers and older integrated GPUs.'
+                  en.otherLimitation
                 )}
               </p>
               <p>
-                <strong>How to use AI for free:</strong> Switch to{' '}
-                <strong>Chrome, Edge, or Brave</strong> for local browser AI, or
-                use the <strong>Bring Your Own Key (BYOK)</strong> tab with a
-                free API key from Google AI Studio (Gemini) or OpenRouter.
+                <strong>{en.howToUseFreeLead}</strong> {en.howToUseFreeSwitchTo}{' '}
+                <strong>{en.recommendedBrowsers}</strong>{' '}
+                {en.howToUseFreeAfterBrowsers} <strong>{en.byokLabel}</strong>{' '}
+                {en.howToUseFreeSuffix}
               </p>
             </>
           ) : (
             <>
               <p className="text-sm font-semibold">
-                WebGPU Hardware Acceleration Unavailable
+                {en.webgpuUnavailableTitle}
               </p>
               <p>
                 {support && !support.supported
-                  ? 'Your current browser or device does not have WebGPU enabled. Please enable hardware acceleration in your browser settings, try a Chromium-based browser (Chrome/Edge), or switch to the BYOK (API Key) option.'
-                  : (error ??
-                    'Your current browser or device does not have WebGPU enabled. Please enable hardware acceleration in your browser settings, try a Chromium-based browser (Chrome/Edge), or switch to the BYOK (API Key) option.')}
+                  ? en.webgpuUnavailableMessage
+                  : (error ?? en.webgpuUnavailableMessage)}
               </p>
             </>
           )}
@@ -235,7 +231,7 @@ export function LocalAiControls({ onSwitchToByok }: LocalAiControlsProps) {
                 onClick={onSwitchToByok}
                 className={secondaryButtonClass}
               >
-                Switch to API Key (BYOK)
+                {en.switchToByok}
               </button>
             </div>
           ) : null}

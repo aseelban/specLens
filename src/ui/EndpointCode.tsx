@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { generateCode, type CodeLanguage } from '../core/codegen.ts'
 import type { ApiEndpoint, ApiModel } from '../core/model.ts'
+import { endpointCode as en } from '../locales/en.ts'
 import {
   generateMockResponse,
   responseSchema,
@@ -14,9 +15,9 @@ type EndpointCodeProps = {
 }
 
 const LANGUAGES: Array<{ id: CodeLanguage; label: string }> = [
-  { id: 'fetch', label: 'fetch' },
-  { id: 'axios', label: 'axios' },
-  { id: 'react-query', label: 'React Query' },
+  { id: 'fetch', label: en.languages.fetch },
+  { id: 'axios', label: en.languages.axios },
+  { id: 'react-query', label: en.languages.reactQuery },
 ]
 
 const languageButtonClass =
@@ -53,7 +54,7 @@ export function EndpointCode({ model, endpoint }: EndpointCodeProps) {
       setCopyError(null)
     } catch {
       setCopied(null)
-      setCopyError('Copy failed. Select the text and copy it manually.')
+      setCopyError(en.copyFailed)
     }
   }
 
@@ -70,7 +71,7 @@ export function EndpointCode({ model, endpoint }: EndpointCodeProps) {
       <div className="flex flex-wrap items-center gap-2">
         <div
           role="group"
-          aria-label="Snippet language"
+          aria-label={en.snippetLanguage}
           className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
         >
           {LANGUAGES.map((option) => {
@@ -102,7 +103,7 @@ export function EndpointCode({ model, endpoint }: EndpointCodeProps) {
           onClick={() => void copy(snippet.text, 'code')}
           className={secondaryButtonClass}
         >
-          {copied === 'code' ? 'Copied' : 'Copy code'}
+          {copied === 'code' ? en.copied : en.copyCode}
         </button>
 
         <button
@@ -110,12 +111,12 @@ export function EndpointCode({ model, endpoint }: EndpointCodeProps) {
           onClick={generateMock}
           title={
             canGenerateMock
-              ? 'Generate example JSON from the response schema'
-              : 'This endpoint has no response schema to generate from'
+              ? en.generateMockTitle
+              : en.generateMockUnavailableTitle
           }
           className={primaryButtonClass}
         >
-          Mock data
+          {en.mockData}
         </button>
       </div>
 
@@ -137,11 +138,12 @@ export function EndpointCode({ model, endpoint }: EndpointCodeProps) {
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/60">
             <div className="min-w-0">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
-                Mock data
+                {en.mockData}
               </h3>
               <p className="mt-0.5 text-[0.6875rem] text-slate-500 dark:text-slate-400">
-                {mock.status} response
-                {mock.schemaName ? ` · ${mock.schemaName}` : ''} · seeded
+                {en.mockResponse(mock.status)}
+                {mock.schemaName ? en.mockSchemaName(mock.schemaName) : ''}
+                {en.mockSeeded}
               </p>
             </div>
             <button
@@ -149,7 +151,7 @@ export function EndpointCode({ model, endpoint }: EndpointCodeProps) {
               onClick={() => void copy(mockJson, 'mock')}
               className={secondaryButtonClass}
             >
-              {copied === 'mock' ? 'Copied' : 'Copy JSON'}
+              {copied === 'mock' ? en.copied : en.copyJson}
             </button>
           </header>
           <pre className="max-h-[24rem] overflow-auto bg-white p-3 text-[0.6875rem] leading-relaxed text-slate-800 dark:bg-slate-900 dark:text-slate-200">
@@ -161,8 +163,7 @@ export function EndpointCode({ model, endpoint }: EndpointCodeProps) {
           role="status"
           className="mt-3 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"
         >
-          This endpoint's success response has no schema, so there is nothing to
-          generate.
+          {en.mockMissing}
         </p>
       ) : null}
     </div>
