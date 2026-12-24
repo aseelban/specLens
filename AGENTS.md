@@ -43,3 +43,9 @@ Stack: React 18 + TypeScript (strict) + Vite + Tailwind + Vitest. No backend.
 
 ## Definition of done
 - Typechecks, lint clean, related tests pass, no new dependency without approval.
+
+## Language requirements
+- Respond exclusively in English.
+- Never use Chinese, Arabic, or any other language unless explicitly requested.
+- All headings, descriptions, explanations, and technical labels must be in English.
+- Do not mix languages under any circumstances.
