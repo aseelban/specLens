@@ -115,7 +115,7 @@ describe('App load different spec', () => {
     // Home/upload screen is shown again.
     expect(
       await screen.findByRole('heading', {
-        name: 'Understand any OpenAPI spec in seconds',
+        name: 'Turn complex OpenAPI specs into visual clarity',
       }),
     ).toBeInTheDocument()
 

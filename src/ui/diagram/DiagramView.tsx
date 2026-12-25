@@ -5,11 +5,9 @@ import {
   buildDiagramGraph,
   type DiagramGraphOptions,
   type DiagramGraphResult,
-  type DiagramMode,
 } from '../../core/diagram.ts'
 import {
   getConnectedNodeIds,
-  schemaNames,
   schemaNodeHeight,
   searchGraphNodes,
   type EndpointNodeData,
@@ -31,8 +29,6 @@ type DiagramViewProps = {
   /** Worker-backed layout. Falls back to the pure function when omitted. */
   layoutDiagram?: (options: DiagramGraphOptions) => Promise<DiagramGraphResult>
 }
-
-const FOCUS_DEPTHS = [1, 2, 3, 4] as const
 
 const EMPTY_GRAPH: DiagramGraphResult = {
   nodes: [],
@@ -59,46 +55,22 @@ function useTagOptions(model: ApiModel): string[] {
   }, [model])
 }
 
-function Legend({ mode }: { mode: DiagramMode }) {
-  if (mode === 'endpoints') {
-    return (
-      <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[16rem] rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
-        <p className="mb-1 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          {en.legend.methodHeading}
-        </p>
-        <div className="flex flex-wrap gap-x-2.5 gap-y-1">
-          {HTTP_METHODS.map((method) => (
-            <span key={method} className="inline-flex items-center gap-1">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: methodAccent[method] }}
-              />
-              {method}
-            </span>
-          ))}
-        </div>
-      </div>
-    )
-  }
-
+function Legend() {
   return (
-    <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
+    <div className="pointer-events-none absolute left-3 top-3 z-10 max-w-[16rem] rounded-lg border border-slate-200 bg-white/90 px-3 py-2 text-[0.6875rem] text-slate-600 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-300">
       <p className="mb-1 font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-        {en.legend.referenceHeading}
+        {en.legend.methodHeading}
       </p>
-      <div className="flex flex-col gap-1">
-        <span className="inline-flex items-center gap-2">
-          <span className="inline-block w-6 border-t-2 border-slate-400" />
-          {en.legend.required}
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <span className="inline-block w-6 border-t-2 border-dashed border-slate-400" />
-          {en.legend.array}
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <span className="inline-block w-6 border-t-2 border-dotted border-slate-400" />
-          {en.legend.optional}
-        </span>
+      <div className="flex flex-wrap gap-x-2.5 gap-y-1">
+        {HTTP_METHODS.map((method) => (
+          <span key={method} className="inline-flex items-center gap-1">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: methodAccent[method] }}
+            />
+            {method}
+          </span>
+        ))}
       </div>
     </div>
   )
@@ -106,22 +78,12 @@ function Legend({ mode }: { mode: DiagramMode }) {
 
 type SelectedNodePanelProps = {
   data: SchemaNodeData | EndpointNodeData | TagNodeData
-  focusSchema: string | null
-  focusDepth: number
-  onFocus: (schemaName: string) => void
-  onExitFocus: () => void
-  onDepthChange: (depth: number) => void
   onOpenEndpoint: (endpointId: string) => void
   onClear: () => void
 }
 
 function SelectedNodePanel({
   data,
-  focusSchema,
-  focusDepth,
-  onFocus,
-  onExitFocus,
-  onDepthChange,
   onOpenEndpoint,
   onClear,
 }: SelectedNodePanelProps) {
@@ -161,46 +123,6 @@ function SelectedNodePanel({
         </p>
       ) : null}
 
-      {data.kind === 'schema' ? (
-        <div className="mt-3 flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => onFocus(data.name)}
-            className={primaryButtonClass}
-          >
-            {focusSchema === data.name
-              ? en.panel.refitFocus
-              : en.panel.focusOnSchema}
-          </button>
-          {focusSchema === data.name ? (
-            <button
-              type="button"
-              onClick={onExitFocus}
-              className={secondaryButtonClass}
-            >
-              {en.panel.exitFocus}
-            </button>
-          ) : null}
-          <label className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-            {en.panel.depth}
-            <select
-              value={focusDepth}
-              onChange={(event) => onDepthChange(Number(event.target.value))}
-              className={controlClass}
-            >
-              {FOCUS_DEPTHS.map((depth) => (
-                <option key={depth} value={depth}>
-                  {depth}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="text-[0.6875rem] text-slate-500 dark:text-slate-400">
-            {en.panel.depthHelp}
-          </p>
-        </div>
-      ) : null}
-
       {data.kind === 'tag' ? (
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
           {en.panel.tagSummary(data.endpointCount)}
@@ -220,7 +142,7 @@ function SelectedNodePanel({
   )
 }
 
-/** Schema relationship graph and endpoint map with a shared toolbar. */
+/** Endpoint map with search, tag filtering, and export. */
 export default function DiagramView({
   model,
   dark,
@@ -237,21 +159,9 @@ export default function DiagramView({
 
   // Filters live in the persisted query cache (scoped to this spec), so they
   // survive switching to Details and back — and a reload.
-  const [mode, setMode] = usePersistedState<DiagramMode>(
-    ['ui', 'diagram', cacheKey, 'mode'],
-    'schemas',
-  )
   const [tag, setTag] = usePersistedState<string>(
     ['ui', 'diagram', cacheKey, 'tag'],
     'all',
-  )
-  const [focusSchema, setFocusSchema] = usePersistedState<string | null>(
-    ['ui', 'diagram', cacheKey, 'focus'],
-    null,
-  )
-  const [focusDepth, setFocusDepth] = usePersistedState<number>(
-    ['ui', 'diagram', cacheKey, 'depth'],
-    1,
   )
   const [expandedSchemaIds, setExpandedSchemaIds] = usePersistedState<string[]>(
     ['ui', 'diagram', cacheKey, 'expanded-schemas'],
@@ -271,18 +181,13 @@ export default function DiagramView({
   }
 
   const tagOptions = useTagOptions(model)
-  const availableSchemas = useMemo(() => schemaNames(model), [model])
 
   const graphOptions = useMemo<DiagramGraphOptions>(
     () => ({
-      mode,
+      mode: 'endpoints',
       tag: tag === 'all' ? undefined : tag,
-      focus:
-        mode === 'schemas' && focusSchema
-          ? { schema: focusSchema, depth: focusDepth }
-          : undefined,
     }),
-    [mode, tag, focusSchema, focusDepth],
+    [tag],
   )
 
   // Tests and non-worker callers use the same pure builder synchronously.
@@ -296,13 +201,11 @@ export default function DiagramView({
   // cached model, so fall back to the same pure builder locally.
   const layoutQuery = useQuery<DiagramGraphResult>({
     queryKey: [
-      // v2: schema nodes now carry hiddenProperties for expansion.
-      'diagram-graph-v2',
+      // v3: endpoint map is the only diagram view.
+      'diagram-graph-v3',
+      'endpoint-map',
       cacheKey,
-      graphOptions.mode,
       graphOptions.tag ?? '',
-      graphOptions.focus?.schema ?? '',
-      graphOptions.focus?.depth ?? 0,
       retryToken,
     ],
     queryFn: async () => {
@@ -447,7 +350,7 @@ export default function DiagramView({
     })
   }, [graph.edges, highlighted, dark, searchActive, selectedNodeId])
 
-  const fitViewSignature = `${mode}:${tag}:${focusSchema ?? ''}:${focusDepth}:${graph.nodes.length}`
+  const fitViewSignature = `endpoints:${tag}:${graph.nodes.length}`
 
   // Click focuses a node (only its direct relations stay lit); clicking
   // the same node again toggles the focus off and restores the overview.
@@ -462,28 +365,11 @@ export default function DiagramView({
     if (node.type === 'endpoint') {
       const data = node.data as EndpointNodeData
       onOpenEndpoint(data.endpointId)
-      return
     }
-
-    if (node.type === 'schema') {
-      const data = node.data as SchemaNodeData
-      setSelectedNodeId(node.id)
-      setMode('schemas')
-      setTag('all')
-      setFocusSchema(data.name)
-    }
-  }
-
-  function focusOnSchema(schemaName: string) {
-    setMode('schemas')
-    setTag('all')
-    setFocusSchema(schemaName)
-    setSelectedNodeId(`schema:${schemaName}`)
   }
 
   function resetFilters() {
     setTag('all')
-    setFocusSchema(null)
     setSelectedNodeId(null)
     setQuery('')
   }
@@ -504,46 +390,6 @@ export default function DiagramView({
   return (
     <div className="flex h-full min-h-0 flex-col bg-slate-50 dark:bg-slate-950">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
-        <div
-          role="tablist"
-          aria-label={en.tabs.ariaLabel}
-          className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'schemas'}
-            onClick={() => {
-              setMode('schemas')
-              setSelectedNodeId(null)
-            }}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-              mode === 'schemas'
-                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            {en.tabs.schemaGraph}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'endpoints'}
-            onClick={() => {
-              setMode('endpoints')
-              setFocusSchema(null)
-              setSelectedNodeId(null)
-            }}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-              mode === 'endpoints'
-                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-            }`}
-          >
-            {en.tabs.endpointMap}
-          </button>
-        </div>
-
         <div className="min-w-0">
           <label htmlFor={searchId} className="sr-only">
             {en.toolbar.searchLabel}
@@ -577,44 +423,6 @@ export default function DiagramView({
           </select>
         </label>
 
-        {mode === 'schemas' ? (
-          <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            {en.toolbar.focus}
-            <select
-              value={focusSchema ?? ''}
-              onChange={(event) => {
-                setFocusSchema(event.target.value || null)
-                setSelectedNodeId(null)
-              }}
-              className={`${controlClass} max-w-40`}
-            >
-              <option value="">{en.toolbar.noFocus}</option>
-              {availableSchemas.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-
-        {focusSchema ? (
-          <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-            {en.toolbar.depth}
-            <select
-              value={focusDepth}
-              onChange={(event) => setFocusDepth(Number(event.target.value))}
-              className={controlClass}
-            >
-              {FOCUS_DEPTHS.map((depth) => (
-                <option key={depth} value={depth}>
-                  {depth}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-
         <div className="ml-auto flex items-center gap-2">
           <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             {layouting ? (
@@ -636,7 +444,7 @@ export default function DiagramView({
               nodes={displayNodes}
               apiTitle={model.info.title}
               apiVersion={model.info.version}
-              view={mode === 'schemas' ? 'schema-graph' : 'endpoint-map'}
+              view="endpoint-map"
               containerRef={canvasRef}
             />
           ) : null}
@@ -690,23 +498,6 @@ export default function DiagramView({
         </div>
       ) : null}
 
-      {focusSchema ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200">
-          <span>
-            {en.focusBanner.prefix}
-            <code className="font-mono font-semibold">{focusSchema}</code>
-            {en.focusBanner.upToDepth(focusDepth)}
-          </span>
-          <button
-            type="button"
-            onClick={() => setFocusSchema(null)}
-            className={secondaryButtonClass}
-          >
-            {en.focusBanner.exitFocus}
-          </button>
-        </div>
-      ) : null}
-
       <div ref={canvasRef} className="relative min-h-0 flex-1">
         {graph.nodes.length === 0 ? (
           <div className="flex h-full items-center justify-center p-6 text-center">
@@ -756,7 +547,7 @@ export default function DiagramView({
           </div>
         ) : null}
 
-        <Legend mode={mode} />
+        <Legend />
 
         {selectedNodeId ? (
           <div className="absolute right-3 top-3 z-20 flex max-w-[min(20rem,calc(100%-1.5rem))] items-center gap-2 rounded-full border border-sky-300 bg-white/95 py-1 pl-3 pr-1 text-xs shadow-md backdrop-blur dark:border-sky-500/40 dark:bg-slate-900/95">
@@ -778,11 +569,6 @@ export default function DiagramView({
         {selectedData ? (
           <SelectedNodePanel
             data={selectedData}
-            focusSchema={focusSchema}
-            focusDepth={focusDepth}
-            onFocus={focusOnSchema}
-            onExitFocus={() => setFocusSchema(null)}
-            onDepthChange={setFocusDepth}
             onOpenEndpoint={onOpenEndpoint}
             onClear={() => setSelectedNodeId(null)}
           />

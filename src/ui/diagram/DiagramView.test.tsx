@@ -66,16 +66,15 @@ function renderDiagramView(
 }
 
 describe('DiagramView', () => {
-  it('switches between the schema graph and endpoint map', async () => {
-    const user = userEvent.setup()
+  it('renders only the endpoint map without a schema graph tab', () => {
     renderDiagramView()
 
-    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
-      '3 nodes / 1 edges',
-    )
-
-    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
-
+    expect(
+      screen.queryByRole('tab', { name: 'Schema graph' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('tab', { name: 'Endpoint map' }),
+    ).not.toBeInTheDocument()
     expect(screen.getByTestId('graph-counts')).toHaveTextContent(
       '7 nodes / 4 edges',
     )
@@ -84,7 +83,7 @@ describe('DiagramView', () => {
     expect(screen.getByText('schema:Pet')).toBeInTheDocument()
   })
 
-  it('reports search matches and focuses on a schema', async () => {
+  it('reports search matches in the endpoint map', async () => {
     const user = userEvent.setup()
     renderDiagramView()
 
@@ -93,32 +92,13 @@ describe('DiagramView', () => {
     })
 
     await user.type(search, 'PetStatus')
-    // Pet matches too: its hidden `status` property is typed PetStatus.
-    expect(screen.getByText('2 matches')).toBeInTheDocument()
-
-    await user.clear(search)
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Focus' }),
-      'Pet',
-    )
-
-    expect(screen.getByText(/focused on/i)).toHaveTextContent('Pet')
-    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
-      '2 nodes / 1 edges',
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Exit focus' }))
-    expect(screen.queryByText(/focused on/i)).not.toBeInTheDocument()
-    expect(screen.getByTestId('graph-counts')).toHaveTextContent(
-      '3 nodes / 1 edges',
-    )
+    expect(screen.getByText('1 match')).toBeInTheDocument()
   })
 
   it('focuses an endpoint on click, clears on second click or pane click', async () => {
     const user = userEvent.setup()
     renderDiagramView()
 
-    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
     expect(screen.getByTestId('visible-edges')).toHaveTextContent('4')
     expect(screen.queryByText(/Focusing:/)).not.toBeInTheDocument()
 
@@ -151,7 +131,7 @@ describe('DiagramView', () => {
     expect(
       screen.getByText('Type at least 3 characters to filter…'),
     ).toBeInTheDocument()
-    expect(screen.getByText('3 nodes')).toBeInTheDocument()
+    expect(screen.getByText('7 nodes')).toBeInTheDocument()
     expect(screen.queryByText(/0 matches/)).toBeNull()
 
     await user.clear(search)
@@ -166,7 +146,6 @@ describe('DiagramView', () => {
     const user = userEvent.setup()
     renderDiagramView()
 
-    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'Tag' }),
       'pets',
@@ -182,7 +161,6 @@ describe('DiagramView', () => {
     const onOpenEndpoint = vi.fn()
     renderDiagramView(onOpenEndpoint)
 
-    await user.click(screen.getByRole('tab', { name: 'Endpoint map' }))
     await user.click(screen.getByTestId('node-button-endpoint:listPets'))
 
     // Still on the diagram: the click only selected/focused the node.

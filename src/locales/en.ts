@@ -188,7 +188,7 @@ export const explorer = {
   explorerViewLabel: 'Explorer view',
   details: 'Details',
   diagram: 'Diagram',
-  ai: 'AI',
+  ai: 'AI Assistant',
   loadingDiagram: 'Loading diagram…',
 } as const
 
@@ -379,10 +379,6 @@ export const mermaid = {
 export const diagram = {
   legend: {
     methodHeading: 'HTTP method',
-    referenceHeading: 'Reference',
-    required: 'required',
-    array: 'array',
-    optional: 'optional',
   },
   panel: {
     ariaLabel: 'Selected diagram node',
@@ -391,11 +387,6 @@ export const diagram = {
     kindEndpoint: 'Endpoint',
     clearSelection: 'Clear selection',
     clearSymbol: '×',
-    refitFocus: 'Re-fit focus',
-    focusOnSchema: 'Focus on this schema',
-    exitFocus: 'Exit focus',
-    depth: 'Depth',
-    depthHelp: 'Includes incoming and outgoing references up to this depth.',
     tagSummary: (count: number) =>
       `${count} endpoint${count === 1 ? '' : 's'} in this tag. The connected endpoints and schemas are highlighted.`,
     openEndpointDetails: 'Open endpoint details',
@@ -411,19 +402,11 @@ export const diagram = {
     clearFocusAria: 'Clear focus',
     clear: 'Clear ✕',
   },
-  tabs: {
-    ariaLabel: 'Diagram view',
-    schemaGraph: 'Schema graph',
-    endpointMap: 'Endpoint map',
-  },
   toolbar: {
     searchLabel: 'Search diagram nodes',
     searchPlaceholder: 'Search nodes…',
     tag: 'Tag',
     allTags: 'All tags',
-    focus: 'Focus',
-    noFocus: 'No focus',
-    depth: 'Depth',
     minSearchHint: 'Type at least 3 characters to filter…',
   },
   status: {
@@ -432,21 +415,16 @@ export const diagram = {
       `${count.toLocaleString()} match${count === 1 ? '' : 'es'}`,
     nodeCount: (count: number) => `${count.toLocaleString()} nodes`,
     noMatches: (query: string) =>
-      `No visible node matches “${query}”. Try another name or clear the tag/focus filters.`,
+      `No visible node matches “${query}”. Try another name or clear the tag filter.`,
     layingOutDiagram: 'Laying out the diagram…',
   },
   banner: {
     clearFilters: 'Clear filters',
     retryLayout: 'Retry layout',
   },
-  focusBanner: {
-    prefix: 'Focused on ',
-    upToDepth: (depth: number) => ` up to depth ${depth}.`,
-    exitFocus: 'Exit focus',
-  },
   empty: {
     title: 'No nodes to show',
-    description: 'Adjust the tag filter or focus selection to widen the graph.',
+    description: 'Adjust the tag filter to widen the graph.',
   },
 } as const
 

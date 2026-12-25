@@ -255,8 +255,8 @@ export function InputScreen({
       className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center justify-center bg-slate-50 px-4 py-8 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
       aria-busy={loading}
     >
-      <header className="flex flex-col items-center text-center">
-        <div className="flex w-full items-center justify-between">
+      <header className="flex w-full flex-col items-center text-center">
+        <div className="flex w-full items-center justify-between gap-3">
           <span className="flex items-center gap-2">
             <img
               src={`${import.meta.env.BASE_URL}logo.svg`}
@@ -273,7 +273,7 @@ export function InputScreen({
               <ThemeToggle dark={dark} onToggle={onToggleDark} />
             ) : null}
             <a
-              href="https://github.com/aseelban/specLens"
+              href="https://github.com/aseelban/swaglens"
               target="_blank"
               rel="noreferrer noopener"
               className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800/70 dark:hover:text-white"
