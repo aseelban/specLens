@@ -1,18 +1,23 @@
 import type { ApiModel } from '../../core/model.ts'
 import {
-  buildChunkMessages,
-  buildFlowsFromNotesMessages,
-  buildOverviewFromNotesMessages,
-  buildReduceMessages,
+  buildExecutiveOverviewMessages,
+  buildSectionFlowsMessages,
+  buildSectionSummaryMessages,
 } from '../prompts/apiChunks.v1.ts'
-import { SYSTEM_PROMPT as EXPLAIN_API_SYSTEM_PROMPT } from '../prompts/explainApi.v1.ts'
-import { SYSTEM_PROMPT as SUGGEST_FLOWS_SYSTEM_PROMPT } from '../prompts/suggestFlows.v1.ts'
 import type { AiMessage, AiProvider } from '../providers.ts'
 import { buildExplainApiMessages } from './explainApi.ts'
-import { fitsSingleRequest, packByBudget, planApiChunks } from './chunkPlan.ts'
+import {
+  filterFlowsByEndpoints,
+  parseFlowsChunkResponse,
+  type UserFlow,
+} from './flows.ts'
+import {
+  fitsSinglePass,
+  formatChunkEndpoints,
+  planOverviewChunks,
+  type OverviewChunk,
+} from './overviewChunker.ts'
 import { buildSuggestFlowsMessages } from './suggestFlows.ts'
-import { summarizeApi } from './summary.ts'
-import { estimateTokens } from './tokens.ts'
 
 export type AnalysisTarget = 'explain-api' | 'suggest-flows'
 export type StepStatus = 'pending' | 'running' | 'done' | 'error'
@@ -45,43 +50,39 @@ export type AnalysisOptions = {
   onText: (text: string) => void
 }
 
-const STAGE_LABELS = {
-  structure: 'Analyze API structure',
-  endpoints: 'Analyze endpoints',
-  schemas: 'Analyze schemas and data models',
-  relationships: 'Identify endpoint relationships',
-} as const
-
 const CHUNK_MAX_TOKENS = 600
 const FINAL_MAX_TOKENS = 2048
-const PROMPT_OVERHEAD_TOKENS = 300
-
 /**
- * Hierarchical analysis for "Explain this API" and "Suggest user flows".
- * Small specs take one request (the existing behavior). Large specs are split
- * into chunks, each summarized separately; the summaries are then combined
- * into the final answer. Every request result is cached, so a retry only
- * repeats the chunk that failed.
+ * Tag-based map-reduce analysis for "Explain this API" and "Suggest user flows".
+ *
+ * Specs with 12 endpoints or fewer take one request, exactly as before. Larger
+ * specs are split by primary tag (10 endpoints per chunk at most) and processed
+ * one chunk at a time, so small in-browser models stay within their context
+ * window and memory limits. A failed chunk is recorded and skipped; the rest
+ * still complete. Every request result is cached, so a retry only repeats the
+ * chunks that did not finish.
  */
 export async function runApiAnalysis(
   options: AnalysisOptions,
 ): Promise<string> {
-  const { model, target, budgetTokens } = options
-  const summary = summarizeApi(model)
-  const finalStep = {
-    id: 'final',
-    label:
-      target === 'explain-api' ? 'Generate API overview' : 'Suggest user flows',
-  }
+  const { model, target } = options
 
-  if (fitsSingleRequest(summary, budgetTokens)) {
+  if (fitsSinglePass(model)) {
     const messages =
       target === 'explain-api'
         ? buildExplainApiMessages(model)
         : buildSuggestFlowsMessages(model)
     return runSteps(
       options,
-      [{ ...finalStep, status: 'pending', done: 0, total: 1 }],
+      [
+        {
+          id: 'final',
+          label: finalLabel(target),
+          status: 'pending',
+          done: 0,
+          total: 1,
+        },
+      ],
       async (setStep) => {
         setStep('final', { status: 'running' })
         return request(options, messages, FINAL_MAX_TOKENS, options.onText)
@@ -89,97 +90,187 @@ export async function runApiAnalysis(
     )
   }
 
-  const plan = planApiChunks(summary, budgetTokens - PROMPT_OVERHEAD_TOKENS)
-  const stages = [
-    {
-      id: 'structure',
-      label: STAGE_LABELS.structure,
-      payloads: plan.structure,
-    },
-    {
-      id: 'endpoints',
-      label: STAGE_LABELS.endpoints,
-      payloads: plan.endpoints,
-    },
-    { id: 'schemas', label: STAGE_LABELS.schemas, payloads: plan.schemas },
-    {
-      id: 'relationships',
-      label: STAGE_LABELS.relationships,
-      payloads: plan.relationships,
-    },
-  ]
-  const initialSteps: AnalysisStep[] = [
-    ...stages.map((stage) => ({
-      id: stage.id,
-      label: stage.label,
-      status: 'pending' as const,
-      done: 0,
-      total: stage.payloads.length,
-    })),
-    { ...finalStep, status: 'pending', done: 0, total: 1 },
-  ]
+  const chunks = planOverviewChunks(model)
+  const initialSteps: AnalysisStep[] = chunks.map((chunk) => ({
+    id: chunkStepId(chunk),
+    label: analyzingLabel(chunk, chunks.length),
+    status: 'pending',
+    done: 0,
+    total: 1,
+  }))
 
-  return runSteps(options, initialSteps, async (setStep) => {
-    const notes: string[] = []
-    for (const stage of stages) {
-      setStep(stage.id, { status: 'running', done: 0 })
-      for (const [index, payload] of stage.payloads.entries()) {
-        const text = await request(
-          options,
-          buildChunkMessages(
-            stage.label,
-            index,
-            stage.payloads.length,
-            payload,
-          ),
-          CHUNK_MAX_TOKENS,
-        )
-        notes.push(
-          `${stage.label} (part ${index + 1} of ${stage.payloads.length}):\n${text}`,
-        )
-        setStep(stage.id, { done: index + 1 })
-      }
-      setStep(stage.id, { status: 'done' })
-    }
-
-    setStep('final', { status: 'running' })
-    if (target === 'explain-api') {
-      const fitted = await fitNotes(
-        options,
-        notes,
-        budgetTokens - PROMPT_OVERHEAD_TOKENS,
-      )
-      return request(
-        options,
-        buildOverviewFromNotesMessages(EXPLAIN_API_SYSTEM_PROMPT, fitted),
-        FINAL_MAX_TOKENS,
-        options.onText,
-      )
-    }
-
-    const endpointIndex = summary.endpoints.map(
-      (endpoint) => `${endpoint.method} ${endpoint.path}`,
-    )
-    const indexTokens = estimateTokens(endpointIndex.join('\n'))
-    const fitted = await fitNotes(
-      options,
-      notes,
-      budgetTokens - PROMPT_OVERHEAD_TOKENS - indexTokens,
-    )
-    return request(
-      options,
-      buildFlowsFromNotesMessages(
-        SUGGEST_FLOWS_SYSTEM_PROMPT,
-        fitted,
-        endpointIndex,
-      ),
-      FINAL_MAX_TOKENS,
-      options.onText,
-    )
-  })
+  return runSteps(options, initialSteps, (setStep) =>
+    target === 'explain-api'
+      ? reduceOverview(options, chunks, setStep)
+      : reduceFlows(options, chunks, setStep),
+  )
 }
 
-type StepPatch = Partial<Pick<AnalysisStep, 'status' | 'done'>>
+function finalLabel(target: AnalysisTarget): string {
+  return target === 'explain-api'
+    ? 'Generate API overview'
+    : 'Suggest user flows'
+}
+
+function chunkStepId(chunk: OverviewChunk): string {
+  return `chunk-${chunk.index}`
+}
+
+/** "Analyzing section 2 of 5: Billing..." */
+function analyzingLabel(chunk: OverviewChunk, total: number): string {
+  return `Analyzing section ${chunk.index} of ${total}: ${chunk.tag}...`
+}
+
+/** First non-empty line of a section summary, kept short for the final pass. */
+function oneLine(text: string): string {
+  const line = text
+    .split('\n')
+    .map((part) => part.replace(/^[#\-*\s]+/, '').trim())
+    .find((part) => part.length > 0)
+  return (line ?? '').slice(0, 240)
+}
+
+/**
+ * Map: summarize each tag's endpoints. Reduce: assemble the section summaries
+ * by tag, then one lightweight call writes the executive overview paragraph.
+ * A chunk that fails is noted and skipped instead of aborting the run.
+ */
+async function reduceOverview(
+  options: AnalysisOptions,
+  chunks: OverviewChunk[],
+  setStep: StepSetter,
+): Promise<string> {
+  const summaries: Array<{ chunk: OverviewChunk; text: string }> = []
+  for (const chunk of chunks) {
+    throwIfAborted(options.signal)
+    const id = chunkStepId(chunk)
+    setStep(id, { status: 'running' })
+    try {
+      const text = await request(
+        options,
+        buildSectionSummaryMessages(chunk.tag, formatChunkEndpoints(chunk)),
+        CHUNK_MAX_TOKENS,
+      )
+      summaries.push({ chunk, text })
+      setStep(id, { status: 'done', done: 1 })
+    } catch (cause) {
+      if (options.signal?.aborted) throw cause
+      setStep(id, { status: 'error', error: messageOf(cause) })
+    }
+  }
+
+  if (summaries.length === 0) {
+    throw new Error('Every section failed to analyze. Try again.')
+  }
+
+  const byTag = new Map<string, string[]>()
+  for (const { chunk, text } of summaries) {
+    const lines = byTag.get(chunk.tag) ?? []
+    lines.push(text.trim())
+    byTag.set(chunk.tag, lines)
+  }
+
+  const document = [...byTag.entries()]
+    .map(([tag, texts]) => `## ${tag}\n\n${texts.join('\n\n')}`)
+    .join('\n\n')
+
+  const sectionLines = [...byTag.entries()]
+    .map(
+      ([tag, texts]) =>
+        `- ${tag}: ${texts.map(oneLine).filter(Boolean).join(' ')}`,
+    )
+    .join('\n')
+
+  let overview: string
+  try {
+    overview = await request(
+      options,
+      buildExecutiveOverviewMessages(
+        {
+          title: options.model.info.title,
+          version: options.model.info.version,
+          ...(options.model.info.description
+            ? { description: options.model.info.description }
+            : {}),
+        },
+        sectionLines,
+      ),
+      CHUNK_MAX_TOKENS,
+    )
+  } catch (cause) {
+    if (options.signal?.aborted) throw cause
+    overview = ''
+  }
+
+  const markdown = [overview.trim(), document].filter(Boolean).join('\n\n')
+  options.onText(markdown)
+  return markdown
+}
+
+/**
+ * Map: ask each chunk for 1-2 workflows and keep only steps whose path exists
+ * in that chunk. Reduce: concatenate every valid flow; there is no final model
+ * call, so a chunk failure cannot discard the flows already collected.
+ */
+async function reduceFlows(
+  options: AnalysisOptions,
+  chunks: OverviewChunk[],
+  setStep: StepSetter,
+): Promise<string> {
+  const flows: UserFlow[] = []
+  for (const chunk of chunks) {
+    throwIfAborted(options.signal)
+    const id = chunkStepId(chunk)
+    setStep(id, { status: 'running' })
+    try {
+      const text = await request(
+        options,
+        buildSectionFlowsMessages(chunk.tag, formatChunkEndpoints(chunk)),
+        CHUNK_MAX_TOKENS,
+      )
+      const parsed = parseFlowsChunkResponse(text)
+      const valid = filterFlowsByEndpoints(parsed, chunk.endpoints)
+      if (valid) {
+        flows.push(
+          ...valid.flows.map((flow) => ({
+            ...flow,
+            tag: chunk.tag,
+            description: flow.description ?? `Tag: ${chunk.tag}`,
+          })),
+        )
+      }
+      setStep(id, { status: 'done', done: 1 })
+    } catch (cause) {
+      if (options.signal?.aborted) throw cause
+      setStep(id, { status: 'error', error: messageOf(cause) })
+    }
+  }
+
+  if (flows.length === 0) {
+    throw new Error(
+      'No valid user flows could be built from the available endpoints. Try again.',
+    )
+  }
+
+  const json = JSON.stringify({ flows })
+  options.onText(json)
+  return json
+}
+
+function throwIfAborted(signal: AbortSignal | undefined) {
+  if (signal?.aborted) {
+    throw signal.reason instanceof Error
+      ? signal.reason
+      : new DOMException('The operation was aborted.', 'AbortError')
+  }
+}
+
+function messageOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : 'The request failed.'
+}
+
+type StepPatch = Partial<Pick<AnalysisStep, 'status' | 'done' | 'error'>>
+type StepSetter = (id: string, patch: StepPatch) => void
 
 async function runSteps(
   options: AnalysisOptions,
@@ -187,10 +278,8 @@ async function runSteps(
   body: (setStep: (id: string, patch: StepPatch) => void) => Promise<string>,
 ): Promise<string> {
   let steps = initialSteps
-  let activeId: string | null = null
   const emit = () => options.onSteps(steps)
   const setStep = (id: string, patch: StepPatch) => {
-    activeId = patch.status === 'running' ? id : activeId
     steps = steps.map((step) => {
       if (step.id !== id) return step
       const next = { ...step, ...patch }
@@ -204,14 +293,18 @@ async function runSteps(
   emit()
   try {
     const text = await body(setStep)
-    setStep('final', { status: 'done', done: 1 })
+    steps = steps.map((step) =>
+      step.status === 'running'
+        ? { ...step, status: 'done', done: step.total }
+        : step,
+    )
+    emit()
     return text
   } catch (cause) {
-    const message =
-      cause instanceof Error ? cause.message : 'The request failed.'
-    if (activeId) {
+    const message = messageOf(cause)
+    if (steps.some((step) => step.status === 'running')) {
       steps = steps.map((step) =>
-        step.id === activeId
+        step.status === 'running'
           ? { ...step, status: 'error', error: message }
           : step,
       )
@@ -243,43 +336,4 @@ async function request(
   }
   options.cache.set(messages, text)
   return text
-}
-
-/**
- * Combine partial notes until they fit the budget. Groups are merged with one
- * request each, so the final prompt never exceeds the context window.
- */
-async function fitNotes(
-  options: AnalysisOptions,
-  notes: string[],
-  budgetTokens: number,
-): Promise<string[]> {
-  const limit = Math.max(256, budgetTokens)
-  let current = notes
-  while (estimateTokens(current.join('\n\n')) > limit && current.length > 1) {
-    const packed = packByBudget(current, limit, (text) => text)
-    const groups = packed.length < current.length ? packed : pairs(current)
-    const next: string[] = []
-    for (const group of groups) {
-      next.push(
-        group.length === 1
-          ? group[0]!
-          : await request(
-              options,
-              buildReduceMessages(group),
-              CHUNK_MAX_TOKENS,
-            ),
-      )
-    }
-    current = next
-  }
-  return current
-}
-
-function pairs(items: string[]): string[][] {
-  const groups: string[][] = []
-  for (let index = 0; index < items.length; index += 2) {
-    groups.push(items.slice(index, index + 2))
-  }
-  return groups
 }

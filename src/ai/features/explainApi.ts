@@ -5,7 +5,7 @@ import {
   SYSTEM_PROMPT,
 } from '../prompts/explainApi.v1.ts'
 import type { AiMessage } from '../providers.ts'
-import { summarizeApi } from './summary.ts'
+import { buildOverviewCatalog, summarizeApi } from './summary.ts'
 
 export const EXPLAIN_API_FEATURE = {
   id: 'explain-api',
@@ -17,6 +17,12 @@ export const EXPLAIN_API_FEATURE = {
 export function buildExplainApiMessages(model: ApiModel): AiMessage[] {
   return [
     { role: 'system', content: SYSTEM_PROMPT },
-    { role: 'user', content: buildUserPrompt(summarizeApi(model)) },
+    {
+      role: 'user',
+      content: buildUserPrompt(
+        summarizeApi(model),
+        buildOverviewCatalog(model),
+      ),
+    },
   ]
 }

@@ -2,58 +2,60 @@ import type { AiMessage } from '../providers.ts'
 
 export const CHUNK_PROMPT_VERSION = 'api-chunks.v1'
 
-const CHUNK_SYSTEM_PROMPT = `You analyze one part of a compact JSON summary of an OpenAPI document (never the raw spec).
-Reply with at most 8 short bullet points for a frontend developer.
-Keep exact "METHOD /path" and schema names. Only describe what is in this part; do not invent endpoints or fields.`
+const SECTION_SYSTEM_PROMPT = `You summarize one section of an API for a frontend developer.
+Use only the endpoints listed. Do not invent endpoints, fields, or behavior.
+Reply in Markdown with 2 to 3 concise sentences followed by up to 4 bullet points of key capabilities.`
 
-export function buildChunkMessages(
-  stageLabel: string,
-  index: number,
-  total: number,
-  payload: unknown,
+export function buildSectionSummaryMessages(
+  tag: string,
+  endpoints: string,
 ): AiMessage[] {
   return [
-    { role: 'system', content: CHUNK_SYSTEM_PROMPT },
+    { role: 'system', content: SECTION_SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `Part ${index + 1} of ${total} — ${stageLabel}.\n\n${JSON.stringify(payload)}`,
+      content: `Summarize only the "${tag}" section of this API. Endpoints:\n\n${endpoints}`,
     },
   ]
 }
 
-export function buildReduceMessages(notes: string[]): AiMessage[] {
+const SECTION_FLOWS_SYSTEM_PROMPT = `You design user workflows from one section of an API.
+Return ONLY strict JSON, with no markdown or commentary, matching exactly:
+{"flows":[{"name":"string","steps":[{"title":"string","endpoint":"METHOD /path"}]}]}
+Rules:
+- Return 1 or 2 workflows, each with 2 or more sequential steps.
+- Every step's "endpoint" must be copied exactly from the endpoints listed below.
+- Do not invent paths. If fewer than 2 listed endpoints can be connected, return {"flows":[]}.`
+
+export function buildSectionFlowsMessages(
+  tag: string,
+  endpoints: string,
+): AiMessage[] {
   return [
-    { role: 'system', content: CHUNK_SYSTEM_PROMPT },
+    { role: 'system', content: SECTION_FLOWS_SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `Combine these partial notes about one API into at most 12 short bullet points. Keep exact "METHOD /path" and schema names.\n\n${notes.join('\n\n')}`,
+      content: `Section "${tag}". Use only these exact endpoints:\n\n${endpoints}\n\nReturn only the JSON object.`,
     },
   ]
 }
 
-export function buildOverviewFromNotesMessages(
-  systemPrompt: string,
-  notes: string[],
-): AiMessage[] {
-  return [
-    { role: 'system', content: systemPrompt },
-    {
-      role: 'user',
-      content: `Partial notes produced from each part of the API summary:\n\n${notes.join('\n\n')}`,
-    },
-  ]
-}
+const EXECUTIVE_OVERVIEW_SYSTEM_PROMPT = `You write a short executive overview of an API for a frontend developer and a business reader.
+Use only the API info and the one-line section summaries provided. Do not invent capabilities.
+Reply with exactly one Markdown paragraph of 3 to 5 sentences under the heading "## Executive Overview".`
 
-export function buildFlowsFromNotesMessages(
-  systemPrompt: string,
-  notes: string[],
-  endpointIndex: string[],
+export function buildExecutiveOverviewMessages(
+  info: { title: string; version: string; description?: string },
+  sectionSummaries: string,
 ): AiMessage[] {
+  const description = info.description
+    ? `\nDescription: ${info.description}`
+    : ''
   return [
-    { role: 'system', content: systemPrompt },
+    { role: 'system', content: EXECUTIVE_OVERVIEW_SYSTEM_PROMPT },
     {
       role: 'user',
-      content: `Partial notes produced from each part of the API summary:\n\n${notes.join('\n\n')}\n\nEndpoint index (use only these endpoints):\n${endpointIndex.join('\n')}\n\nReturn only the JSON object described in your instructions.`,
+      content: `API: ${info.title} (version ${info.version})${description}\n\nSection summaries, one line each:\n${sectionSummaries}`,
     },
   ]
 }

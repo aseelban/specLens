@@ -152,6 +152,51 @@ export type ApiSummary = {
   schemas: CompactSchema[]
 }
 
+const OVERVIEW_CATALOG_INLINE_LIMIT = 40
+
+function catalogEndpointLine(endpoint: ApiEndpoint, tag: string): string {
+  const operation = endpoint.operationId ? ` (${endpoint.operationId})` : ''
+  const summary = endpoint.summary ? ` : ${endpoint.summary}` : ''
+  return `- [${tag}] ${endpoint.method.toUpperCase()} ${endpoint.path}${summary}${operation}`
+}
+
+/** Build a compact catalog that retains every endpoint for overview prompts. */
+export function buildOverviewCatalog(model: ApiModel): string {
+  const header = [
+    `API: ${model.info.title}`,
+    ...(model.info.description
+      ? [`Description: ${model.info.description.trim()}`]
+      : []),
+  ]
+
+  if (model.endpoints.length <= OVERVIEW_CATALOG_INLINE_LIMIT) {
+    return [
+      ...header,
+      'Available Endpoints:',
+      ...model.endpoints.map((endpoint) =>
+        catalogEndpointLine(endpoint, endpoint.tags.join(', ') || 'untagged'),
+      ),
+    ].join('\n')
+  }
+
+  const groups = new Map<string, ApiEndpoint[]>()
+  for (const endpoint of model.endpoints) {
+    const tag = endpoint.tags.join(', ') || 'untagged'
+    const group = groups.get(tag) ?? []
+    group.push(endpoint)
+    groups.set(tag, group)
+  }
+
+  return [
+    ...header,
+    'Available Endpoints grouped by tag:',
+    ...[...groups.entries()].flatMap(([tag, endpoints]) => [
+      `[${tag}]`,
+      ...endpoints.map((endpoint) => catalogEndpointLine(endpoint, tag)),
+    ]),
+  ].join('\n')
+}
+
 /** Compact whole-API summary for "Explain this API" and "Suggest user flows". */
 export function summarizeApi(model: ApiModel): ApiSummary {
   const endpoints = model.endpoints.slice(0, MAX_SUMMARY_ENDPOINTS)

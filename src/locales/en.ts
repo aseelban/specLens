@@ -230,6 +230,10 @@ export const aiPanel = {
 
   analyzingApi: 'Analyzing the API…',
   streamingResponse: 'Streaming response…',
+  partialResults:
+    'Some sections could not be analyzed. Showing partial results.',
+  filterFlowsByTag: 'Filter flows by tag',
+  allTags: 'All tags',
   streamingPlaceholder: '…',
 
   diagramTypeAriaLabel: 'Diagram type',

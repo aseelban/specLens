@@ -6,14 +6,17 @@ import { parseSpec } from '../../core/parse.ts'
 import { buildExplainApiMessages } from './explainApi.ts'
 import { buildExplainEndpointMessages } from './explainEndpoint.ts'
 import {
+  filterFlowsByEndpoints,
   flowsToMermaid,
   FlowsValidationError,
+  parseFlowsChunkResponse,
   parseFlowsResponse,
   type FlowsResponse,
 } from './flows.ts'
 import { buildSuggestFlowsMessages } from './suggestFlows.ts'
 import {
   MAX_SUMMARY_ENDPOINTS,
+  buildOverviewCatalog,
   summarizeApi,
   summarizeEndpoint,
 } from './summary.ts'
@@ -50,6 +53,18 @@ describe('token estimation', () => {
 })
 
 describe('compact summaries', () => {
+  it('builds a catalog containing every active endpoint', () => {
+    const catalog = buildOverviewCatalog(model)
+
+    expect(catalog).toContain(`API: ${model.info.title}`)
+    expect(catalog).toContain('Available Endpoints:')
+    for (const endpoint of model.endpoints) {
+      expect(catalog).toContain(
+        `${endpoint.method.toUpperCase()} ${endpoint.path}`,
+      )
+    }
+  })
+
   it('summarizes the API without the raw spec and caps endpoints', () => {
     const summary = summarizeApi(model)
 
@@ -86,6 +101,10 @@ describe('feature message builders', () => {
     expect(messages[0]?.role).toBe('system')
     expect(messages[1]?.role).toBe('user')
     expect(messages[1]?.content).toContain('"title"')
+    expect(messages[0]?.content).toContain('What This API Does')
+    expect(messages[0]?.content).toContain('Typical Integration Lifecycle')
+    expect(messages[1]?.content).toContain('complete endpoint catalog')
+    expect(messages[1]?.content).toContain('GET /pets')
     expect(messages[1]?.content).not.toContain('openapi: 3.0.3')
   })
 
@@ -102,6 +121,11 @@ describe('feature message builders', () => {
 
     expect(messages[0]?.content).toMatch(/strict JSON/i)
     expect(messages[0]?.content).toContain('"flows"')
+    expect(messages[0]?.content).toContain('Cover ALL or as many endpoints')
+    expect(messages[0]?.content).toContain('2+ steps')
+    expect(messages[1]?.content).toContain('Complete endpoint catalog')
+    expect(messages[1]?.content).toContain('GET /pets')
+    expect(messages[1]?.content).not.toContain('register -> login')
   })
 })
 
@@ -123,6 +147,97 @@ describe('flows validation and Mermaid', () => {
     expect(
       parseFlowsResponse('```json\n' + JSON.stringify(valid) + '\n```'),
     ).toEqual(valid)
+    expect(
+      parseFlowsResponse('[Note] Here is the JSON: ' + JSON.stringify(valid)),
+    ).toEqual(valid)
+  })
+
+  it('accepts an empty chunk result but not an empty whole-API result', () => {
+    expect(parseFlowsChunkResponse('{"flows":[]}')).toEqual({ flows: [] })
+    expect(() => parseFlowsChunkResponse('{"flows": {}}')).toThrow(
+      FlowsValidationError,
+    )
+  })
+
+  it('normalizes common small-model flow shapes instead of rejecting them', () => {
+    const wrapped = parseFlowsResponse(
+      'Here is the flow set:\n```json\n' +
+        JSON.stringify({
+          workflows: {
+            title: 'Buy a pet',
+            steps: [
+              '1. get  /pets - List available pets',
+              { name: 'Adopt', method: 'post', path: '/pets' },
+              { endpoint: { method: 'delete', path: '/pets/{id}' } },
+            ],
+          },
+        }) +
+        '\n```\nHope this helps {not json}',
+    )
+    expect(wrapped.flows).toEqual([
+      {
+        name: 'Buy a pet',
+        steps: [
+          { title: 'GET /pets', endpoint: 'GET /pets' },
+          { title: 'Adopt', endpoint: 'POST /pets' },
+          {
+            title: 'DELETE /pets/{id}',
+            endpoint: 'DELETE /pets/{id}',
+          },
+        ],
+      },
+    ])
+
+    const bare = parseFlowsResponse(
+      JSON.stringify([
+        {
+          name: 'Rename pet',
+          steps: [
+            { title: 'Read', endpoint: 'get /pets/{id} (fetch)' },
+            { title: 'Rename', endpoint: '/pets/{id} PATCH' },
+          ],
+        },
+      ]),
+    )
+    expect(bare.flows[0]?.steps.map((step) => step.endpoint)).toEqual([
+      'GET /pets/{id}',
+      'PATCH /pets/{id}',
+    ])
+  })
+
+  it('accepts name-keyed flow maps and step maps', () => {
+    const parsed = parseFlowsResponse(
+      JSON.stringify({
+        flows: {
+          'Pet lifecycle': {
+            steps: {
+              '1': { title: 'List', method: 'GET', path: '/pets' },
+              '2': { description: 'Create', endpoint: 'post /pets' },
+            },
+          },
+        },
+      }),
+    )
+
+    expect(parsed.flows).toEqual([
+      {
+        name: 'Pet lifecycle',
+        steps: [
+          { title: 'List', endpoint: 'GET /pets' },
+          { title: 'Create', endpoint: 'POST /pets' },
+        ],
+      },
+    ])
+  })
+
+  it('drops unusable flows and repairs trailing commas', () => {
+    const parsed = parseFlowsResponse(
+      '{"flows":[{"name":"Too short","steps":[{"title":"Only","endpoint":"GET /pets"}]},{"name":"Good","steps":[{"title":"List","endpoint":"GET /pets"},{"title":"Create","endpoint":"POST /pets",},],},],}',
+    )
+
+    expect(parsed.flows).toHaveLength(1)
+    expect(parsed.flows[0]?.name).toBe('Good')
+    expect(parsed.flows[0]?.steps).toHaveLength(2)
   })
 
   it('rejects invalid JSON and invalid shapes', () => {
@@ -133,6 +248,56 @@ describe('flows validation and Mermaid', () => {
     expect(() =>
       parseFlowsResponse('{"flows":[{"name":"x","steps":[]}]}'),
     ).toThrow(FlowsValidationError)
+  })
+
+  it('removes hallucinated endpoints before rendering', () => {
+    const response = parseFlowsResponse(
+      JSON.stringify({
+        flows: [
+          {
+            name: 'Pet flow',
+            steps: [
+              { title: 'List pets', endpoint: 'GET /pets' },
+              { title: 'Create pet', endpoint: 'POST /pets' },
+              { title: 'Login', endpoint: 'POST /admin/v2/login' },
+            ],
+          },
+        ],
+      }),
+    )
+
+    const filtered = filterFlowsByEndpoints(response, model.endpoints)
+
+    expect(filtered?.flows[0]?.steps).toEqual([
+      { title: 'List pets', endpoint: 'GET /pets' },
+      { title: 'Create pet', endpoint: 'POST /pets' },
+    ])
+    expect(flowsToMermaid(filtered!, 'sequence')).not.toContain('login')
+  })
+
+  it('resolves path-only steps and method casing against real endpoints', () => {
+    const response = parseFlowsResponse(
+      JSON.stringify({
+        flows: [
+          {
+            name: 'Pet flow',
+            steps: [
+              { title: 'List', endpoint: '/pets' },
+              { title: 'Create', endpoint: 'post /orders - add an order' },
+            ],
+          },
+        ],
+      }),
+    )
+
+    const filtered = filterFlowsByEndpoints(response, [
+      { method: 'get', path: '/pets' },
+      { method: 'post', path: '/orders' },
+    ] as const)
+    expect(filtered?.flows[0]?.steps.map((step) => step.endpoint)).toEqual([
+      'GET /pets',
+      'POST /orders',
+    ])
   })
 
   it('renders flowchart and sequence Mermaid diagrams', () => {

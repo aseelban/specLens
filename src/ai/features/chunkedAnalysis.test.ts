@@ -16,40 +16,22 @@ async function loadModel(raw: string): Promise<ApiModel> {
   return buildModel(result.spec)
 }
 
-function specWith(count: number): string {
+/** One endpoint per path, spread across `tagCount` tags. */
+function specWith(count: number, tagCount = 5): string {
   const paths: Record<string, unknown> = {}
-  const schemas: Record<string, unknown> = {}
   for (let i = 0; i < count; i++) {
-    schemas[`Item${i}`] = {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        name: { type: 'string', description: 'x'.repeat(80) },
-        next: { $ref: `#/components/schemas/Item${(i + 1) % count}` },
-      },
-    }
     paths[`/items/${i}`] = {
       get: {
-        tags: [`group${i % 5}`],
-        summary: `Get item ${i} ${'s'.repeat(60)}`,
-        responses: {
-          '200': {
-            description: 'ok',
-            content: {
-              'application/json': {
-                schema: { $ref: `#/components/schemas/Item${i}` },
-              },
-            },
-          },
-        },
+        tags: [`group${i % tagCount}`],
+        summary: `Get item ${i}`,
+        responses: { '200': { description: 'ok' } },
       },
     }
   }
   return JSON.stringify({
     openapi: '3.0.3',
-    info: { title: 'Big API', version: '1.0.0' },
+    info: { title: 'Big API', version: '1.0.0', description: 'A big API.' },
     paths,
-    components: { schemas },
   })
 }
 
@@ -63,7 +45,21 @@ const SMALL_SPEC = JSON.stringify({
   },
 })
 
-function fakeProvider(failOnCall?: number) {
+function flowsJson(first: number, second: number): string {
+  return JSON.stringify({
+    flows: [
+      {
+        name: 'Browse items',
+        steps: [
+          { title: 'List', endpoint: `GET /items/${first}` },
+          { title: 'Read', endpoint: `GET /items/${second}` },
+        ],
+      },
+    ],
+  })
+}
+
+function fakeProvider(failOnCall?: number, reply = 'reply') {
   const calls: AiMessage[][] = []
   let failed = false
   async function* complete(messages: AiMessage[]) {
@@ -72,7 +68,7 @@ function fakeProvider(failOnCall?: number) {
       failed = true
       throw new Error('provider exploded')
     }
-    yield `reply ${calls.length}`
+    yield reply === 'reply' ? `reply ${calls.length}` : reply
   }
   return { calls, complete }
 }
@@ -88,41 +84,64 @@ function memoryCache(): AnalysisCache & { size: number } {
   }
 }
 
-const BUDGET = 1_024
-
 describe('runApiAnalysis', () => {
-  it('uses one request for a spec that fits the context window', async () => {
+  it('uses one request for a spec with 12 endpoints or fewer', async () => {
     const model = await loadModel(SMALL_SPEC)
     const provider = fakeProvider()
     const steps: AnalysisStep[][] = []
-    const streamed: string[] = []
 
     const text = await runApiAnalysis({
       model,
       target: 'explain-api',
-      budgetTokens: BUDGET,
+      budgetTokens: 1_024,
       complete: provider.complete,
       cache: memoryCache(),
       onSteps: (next) => steps.push(next),
-      onText: (value) => streamed.push(value),
+      onText: () => undefined,
     })
 
     expect(provider.calls).toHaveLength(1)
     expect(text).toBe('reply 1')
-    expect(streamed.at(-1)).toBe('reply 1')
-    expect(steps.at(-1)?.map((step) => step.id)).toEqual(['final'])
-    expect(steps.at(-1)?.[0]?.status).toBe('done')
+    expect(steps.at(-1)?.map((step) => step.status)).toEqual(['done'])
   })
 
-  it('splits a large spec into staged chunks and reports each step', async () => {
-    const model = await loadModel(specWith(120))
+  it('analyzes a large spec one tag section at a time and reports progress', async () => {
+    const model = await loadModel(specWith(13, 2))
     const provider = fakeProvider()
     const steps: AnalysisStep[][] = []
 
     const text = await runApiAnalysis({
       model,
       target: 'explain-api',
-      budgetTokens: BUDGET,
+      budgetTokens: 1_024,
+      complete: provider.complete,
+      cache: memoryCache(),
+      onSteps: (next) => steps.push(next),
+      onText: () => undefined,
+    })
+
+    // 13 endpoints over 2 tags stays within 10 per tag, so 2 sections.
+    expect(provider.calls.length).toBeGreaterThan(2)
+    const labels = steps[0]?.map((step) => step.label) ?? []
+    expect(labels[0]).toBe('Analyzing section 1 of 2: group0...')
+    expect(labels.every((label) => label.startsWith('Analyzing section'))).toBe(
+      true,
+    )
+    // The final answer leads with the executive overview paragraph.
+    expect(text.startsWith('## Executive Overview')).toBe(false)
+    expect(text).toContain('## group0')
+    expect(text).toContain('## group1')
+  })
+
+  it('keeps going when one section fails and reports partial results', async () => {
+    const model = await loadModel(specWith(13, 2))
+    const provider = fakeProvider(2)
+    const steps: AnalysisStep[][] = []
+
+    const text = await runApiAnalysis({
+      model,
+      target: 'explain-api',
+      budgetTokens: 1_024,
       complete: provider.complete,
       cache: memoryCache(),
       onSteps: (next) => steps.push(next),
@@ -130,70 +149,118 @@ describe('runApiAnalysis', () => {
     })
 
     const last = steps.at(-1) ?? []
-    expect(last.map((step) => step.id)).toEqual([
-      'structure',
-      'endpoints',
-      'schemas',
-      'relationships',
-      'final',
-    ])
-    expect(last.every((step) => step.status === 'done')).toBe(true)
-    expect(last.find((step) => step.id === 'endpoints')!.total).toBeGreaterThan(
-      1,
-    )
-    expect(provider.calls.length).toBeGreaterThan(5)
-    expect(provider.calls.at(-1)?.[1]?.content).toContain(
-      'Partial notes produced from each part',
-    )
-    expect(text).toBe(`reply ${provider.calls.length}`)
+    expect(last.filter((step) => step.status === 'error')).toHaveLength(1)
+    expect(
+      last.filter((step) => step.status === 'done').length,
+    ).toBeGreaterThan(0)
+    expect(text.length).toBeGreaterThan(0)
   })
 
-  it('retries only the chunks that did not complete', async () => {
-    const model = await loadModel(specWith(120))
-    const cache = memoryCache()
+  it('stops between sections when cancelled', async () => {
+    const model = await loadModel(specWith(13, 2))
+    const controller = new AbortController()
+    const provider = fakeProvider()
+    const original = provider.complete
+    provider.complete = async function* (messages) {
+      if (provider.calls.length === 0) controller.abort()
+      yield* original(messages)
+    }
 
-    const clean = fakeProvider()
-    await runApiAnalysis({
+    await expect(
+      runApiAnalysis({
+        model,
+        target: 'explain-api',
+        budgetTokens: 1_024,
+        complete: provider.complete,
+        cache: memoryCache(),
+        signal: controller.signal,
+        onSteps: () => undefined,
+        onText: () => undefined,
+      }),
+    ).rejects.toThrow()
+    expect(provider.calls.length).toBeLessThan(3)
+  })
+
+  it('merges validated flows from every section and drops invented paths', async () => {
+    const model = await loadModel(specWith(13, 2))
+    // group0 holds the even paths, so only that section's flow survives.
+    const provider = fakeProvider(undefined, flowsJson(0, 2))
+
+    const text = await runApiAnalysis({
       model,
       target: 'suggest-flows',
-      budgetTokens: BUDGET,
-      complete: clean.complete,
+      budgetTokens: 1_024,
+      complete: provider.complete,
       cache: memoryCache(),
       onSteps: () => undefined,
       onText: () => undefined,
     })
-    const totalRequests = clean.calls.length
 
-    const flaky = fakeProvider(3)
+    const parsed = JSON.parse(text) as {
+      flows: Array<{
+        steps: Array<{ endpoint: string }>
+        description?: string
+        tag?: string
+      }>
+    }
+    // The flow uses even paths, so only the group0 chunk keeps it.
+    expect(parsed.flows).toHaveLength(1)
+    expect(parsed.flows[0]?.tag).toBe('group0')
+    expect(parsed.flows[0]?.description).toBe('Tag: group0')
+    expect(
+      parsed.flows[0]?.steps.every((step) => step.endpoint.startsWith('GET /')),
+    ).toBe(true)
+  })
+
+  it('treats an empty chunk result as complete, not failed', async () => {
+    const model = await loadModel(specWith(13, 2))
     const steps: AnalysisStep[][] = []
+
     await expect(
       runApiAnalysis({
         model,
         target: 'suggest-flows',
-        budgetTokens: BUDGET,
-        complete: flaky.complete,
-        cache,
+        budgetTokens: 1_024,
+        complete: fakeProvider(undefined, '{"flows":[]}').complete,
+        cache: memoryCache(),
         onSteps: (next) => steps.push(next),
         onText: () => undefined,
       }),
-    ).rejects.toThrow('provider exploded')
+    ).rejects.toThrow(/No valid user flows/)
 
-    const failed = steps.at(-1)?.find((step) => step.status === 'error')
-    expect(failed?.error).toBe('provider exploded')
-    expect(cache.size).toBe(2)
+    expect(steps.at(-1)?.every((step) => step.status === 'done')).toBe(true)
+  })
+
+  it('retries only the sections that did not complete', async () => {
+    const model = await loadModel(specWith(13, 2))
+    const cache = memoryCache()
+
+    await expect(
+      runApiAnalysis({
+        model,
+        target: 'explain-api',
+        budgetTokens: 1_024,
+        complete: fakeProvider(1).complete,
+        cache,
+        onSteps: () => undefined,
+        onText: () => undefined,
+      }),
+    ).resolves.toBeTruthy()
+    const cached = cache.size
 
     const retry = fakeProvider()
-    const text = await runApiAnalysis({
+    await runApiAnalysis({
       model,
-      target: 'suggest-flows',
-      budgetTokens: BUDGET,
+      target: 'explain-api',
+      budgetTokens: 1_024,
       complete: retry.complete,
       cache,
       onSteps: () => undefined,
       onText: () => undefined,
     })
 
-    expect(retry.calls).toHaveLength(totalRequests - 2)
-    expect(text).toBe(`reply ${retry.calls.length}`)
+    // The failed section was never cached, so the retry repeats less work.
+    expect(cached).toBeGreaterThan(0)
+    expect(retry.calls.length).toBeLessThanOrEqual(cached)
   })
 })

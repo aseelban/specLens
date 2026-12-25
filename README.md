@@ -2,7 +2,7 @@
 
 SpecLens is a static, browser-only OpenAPI and Swagger visualizer that helps developers understand API specifications without uploading them anywhere. It parses valid JSON or YAML specs locally, turns them into a navigable model, and presents endpoints, schemas, authentication requirements, example requests, mock responses, and interactive diagrams in one interface.
 
-Large or multi-file specifications are often difficult to read directly: references span files, schemas nest deeply, and understanding how endpoints relate to each other takes time. SpecLens addresses that by combining a structured API explorer with visual schema and endpoint maps, diagram export, generated code snippets, and optional AI explanations. It is aimed at frontend and backend developers, API integrators, and technical writers who need to inspect real-world API specifications quickly and privately.
+Large or multi-file specifications are often difficult to read directly: references span files, schemas nest deeply, and understanding how endpoints relate to each other takes time. SpecLens addresses that by combining a structured API explorer with a visual endpoint map, diagram export, generated code snippets, and optional AI explanations. It is aimed at frontend and backend developers, API integrators, and technical writers who need to inspect real-world API specifications quickly and privately.
 
 ## Key Features
 
@@ -33,13 +33,13 @@ Large or multi-file specifications are often difficult to read directly: referen
 - **Explain this API** produces a plain-language overview grouped by business feature.
 - **Explain this endpoint** describes what an endpoint does, when to call it, and relevant schema details.
 - **Suggest user flows** returns ordered user flows rendered as Mermaid diagrams, with a toggle between flowchart and sequence views.
-- Large specifications are analyzed in chunks with progress updates and retry support.
+- Large specifications are analyzed by tag in sequential chunks with live progress, partial results when a chunk fails, and cached retries.
 - AI is optional; the application is fully usable without configuring it.
 
 ### Interactive Flowcharts and Diagram Views
 
-- Interactive schema graphs and endpoint maps powered by React Flow and laid out with Dagre.
-- Filter by tag, search diagram nodes, focus on a schema up to a chosen depth, and click nodes to highlight related context.
+- Interactive endpoint map powered by React Flow and laid out with Dagre.
+- Filter by tag, search diagram nodes, and click nodes to highlight related context.
 - Open endpoint details directly from the endpoint map.
 - Export diagrams as PNG (with selectable scale and background), SVG, or PDF (fit to diagram or A4 landscape).
 - Includes a warning and SVG fallback when a diagram exceeds safe browser canvas limits for PNG export.

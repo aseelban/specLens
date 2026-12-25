@@ -1086,7 +1086,7 @@ export function Explorer({
           >
             {view === 'overview' && aiSettings ? (
               <AiPanel
-                model={model}
+                parsedSpec={model}
                 aiSettings={aiSettings}
                 dark={dark}
                 title={en.apiOverview}
@@ -1097,7 +1097,7 @@ export function Explorer({
               />
             ) : view === 'ai' && aiSettings ? (
               <AiPanel
-                model={model}
+                parsedSpec={model}
                 aiSettings={aiSettings}
                 endpoint={selectedEndpoint}
                 dark={dark}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   runApiAnalysis,
@@ -10,6 +10,7 @@ import { buildExplainEndpointMessages } from '../ai/features/explainEndpoint.ts'
 import {
   buildSuggestFlowsMessages,
   FlowsValidationError,
+  filterFlowsByEndpoints,
   flowsToMermaid,
   parseFlowsResponse,
   type FlowsResponse,
@@ -40,7 +41,8 @@ type CachedAiResult = {
 }
 
 type AiPanelProps = {
-  model: ApiModel
+  /** The normalized active document produced by the spec parser/worker. */
+  parsedSpec: ApiModel
   aiSettings: AiSettings
   endpoint?: ApiEndpoint
   dark?: boolean
@@ -122,6 +124,13 @@ const STEP_STATUS_ICON = {
   pending: '○',
 } as const
 
+/** Tag recorded on a flow merged from a chunked analysis, if any. */
+function flowTag(flow: FlowsResponse['flows'][number]): string | null {
+  if (flow.tag) return flow.tag
+  const match = /^Tag: (.+)$/.exec(flow.description ?? '')
+  return match ? match[1]! : null
+}
+
 function AnalysisProgress({ steps }: { steps: AnalysisStep[] }) {
   return (
     <ol
@@ -153,7 +162,7 @@ function AnalysisProgress({ steps }: { steps: AnalysisStep[] }) {
 }
 
 export function AiPanel({
-  model,
+  parsedSpec,
   aiSettings,
   endpoint,
   dark,
@@ -163,6 +172,7 @@ export function AiPanel({
   onSaveAiSettings,
   getEndpointContext,
 }: AiPanelProps) {
+  const model = parsedSpec
   const queryClient = useQueryClient()
   const cacheKey = useMemo(() => modelCacheKey(model), [model])
 
@@ -189,7 +199,9 @@ export function AiPanel({
   const [error, setError] = useState<string | null>(null)
   const [flows, setFlows] = useState<FlowsResponse | null>(null)
   const [steps, setSteps] = useState<AnalysisStep[]>([])
+  const stepsRef = useRef<AnalysisStep[]>([])
   const [mermaidKind, setMermaidKind] = useState<MermaidKind>('flowchart')
+  const [flowTagFilter, setFlowTagFilter] = useState('all')
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const [localContextMessages, setLocalContextMessages] = useState<
     AiMessage[] | null
@@ -243,14 +255,14 @@ export function AiPanel({
   // The exact messages that would be sent right now. Completed answers are
   // cached under a hash of these (+ provider/model), never under the API key.
   const currentMessages = useMemo<AiMessage[] | null>(() => {
-    if (feature === 'explain-api') return buildExplainApiMessages(model)
+    if (feature === 'explain-api') return buildExplainApiMessages(parsedSpec)
     if (feature === 'explain-endpoint') {
       return selectedEndpoint
-        ? buildExplainEndpointMessages(model, selectedEndpoint)
+        ? buildExplainEndpointMessages(parsedSpec, selectedEndpoint)
         : null
     }
-    return buildSuggestFlowsMessages(model)
-  }, [feature, model, selectedEndpoint])
+    return buildSuggestFlowsMessages(parsedSpec)
+  }, [feature, parsedSpec, selectedEndpoint])
 
   // Local endpoint explanations use the worker-extracted raw-spec context
   // when available; everything else uses the ApiModel summary above.
@@ -286,8 +298,14 @@ export function AiPanel({
     [effectiveMessages],
   )
 
+  const cachedFlows = cachedResult?.flows
+    ? filterFlowsByEndpoints(cachedResult.flows, model.endpoints)
+    : null
   const showCached = Boolean(
-    phase === 'idle' && cachedResult && dismissedKey !== resultKeyJson,
+    phase === 'idle' &&
+    cachedResult &&
+    dismissedKey !== resultKeyJson &&
+    (feature !== 'suggest-flows' || cachedFlows !== null),
   )
   const displayPhase: Phase = showCached ? 'done' : phase
   const displayOutput =
@@ -296,8 +314,7 @@ export function AiPanel({
       : showCached
         ? (cachedResult?.output ?? '')
         : output
-  const displayFlows =
-    flows ?? (showCached ? (cachedResult?.flows ?? null) : null)
+  const displayFlows = flows ?? (showCached ? cachedFlows : null)
 
   const selectedModelInfo = getModelInfo(
     aiSettings.providerId,
@@ -319,14 +336,31 @@ export function AiPanel({
     setDismissedKey(resultKeyJson)
   }
 
-  function clearAiResponseCache() {
+  const clearAiResponseCache = useCallback(() => {
     queryClient.removeQueries({
       predicate: (query) => {
         const root = query.queryKey[0]
         return root === 'ai-chunk' || root === 'ai-result'
       },
     })
-  }
+  }, [queryClient])
+
+  const previousParsedSpec = useRef(parsedSpec)
+  useEffect(() => {
+    if (previousParsedSpec.current === parsedSpec) return
+    previousParsedSpec.current = parsedSpec
+
+    abortRef.current?.abort()
+    abortRef.current = null
+    setPhase('idle')
+    setOutput('')
+    setError(null)
+    setFlows(null)
+    setSteps([])
+    setLocalContextMessages(null)
+    setDismissedKey(resultKeyJson)
+    clearAiResponseCache()
+  }, [clearAiResponseCache, parsedSpec, resultKeyJson])
 
   function chooseFeature(next: FeatureId) {
     reset()
@@ -442,7 +476,10 @@ export function AiPanel({
                   ),
               },
               signal: controller.signal,
-              onSteps: setSteps,
+              onSteps: (next) => {
+                stepsRef.current = next
+                setSteps(next)
+              },
               onText: setOutput,
             })
           } else {
@@ -456,8 +493,24 @@ export function AiPanel({
           }
 
           if (feature === 'suggest-flows') {
-            parsedFlows = parseFlowsResponse(text)
+            const validatedFlows = parseFlowsResponse(text)
+            const filteredFlows = filterFlowsByEndpoints(
+              validatedFlows,
+              model.endpoints,
+            )
+            if (!filteredFlows) {
+              throw new FlowsValidationError(
+                'The model did not use any available endpoints. Try again.',
+              )
+            }
+            parsedFlows = filteredFlows
             setFlows(parsedFlows)
+          }
+
+          // A chunked run can finish with some sections failed. Keep what
+          // succeeded instead of discarding it as an error.
+          if (stepsRef.current.some((step) => step.status === 'error')) {
+            setError(en.partialResults)
           }
         } catch (cause) {
           if (
@@ -496,8 +549,28 @@ export function AiPanel({
     abortRef.current?.abort()
   }
 
-  const mermaidCode = displayFlows
-    ? flowsToMermaid(displayFlows, mermaidKind)
+  const flowTags = useMemo(() => {
+    const tags = new Set<string>()
+    for (const flow of displayFlows?.flows ?? []) {
+      const tag = flowTag(flow)
+      if (tag) tags.add(tag)
+    }
+    return [...tags]
+  }, [displayFlows])
+
+  const visibleFlows = useMemo<FlowsResponse | null>(() => {
+    if (!displayFlows) return null
+    if (flowTagFilter === 'all' || displayFlows.flows.length <= 3) {
+      return displayFlows
+    }
+    const flows = displayFlows.flows.filter(
+      (flow) => flowTag(flow) === flowTagFilter,
+    )
+    return flows.length > 0 ? { flows } : displayFlows
+  }, [displayFlows, flowTagFilter])
+
+  const mermaidCode = visibleFlows
+    ? flowsToMermaid(visibleFlows, mermaidKind)
     : ''
 
   return (
@@ -714,9 +787,38 @@ export function AiPanel({
 
         {displayPhase === 'done' ? (
           <div className="flex flex-col gap-3">
-            {feature === 'suggest-flows' && displayFlows ? (
+            {error ? (
+              <p
+                role="status"
+                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+              >
+                {error}
+              </p>
+            ) : null}
+            {feature === 'suggest-flows' && visibleFlows ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
+                  {displayFlows &&
+                  displayFlows.flows.length > 3 &&
+                  flowTags.length > 0 ? (
+                    <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                      {en.filterFlowsByTag}
+                      <select
+                        value={flowTagFilter}
+                        onChange={(event) =>
+                          setFlowTagFilter(event.target.value)
+                        }
+                        className={`${selectClass} w-auto`}
+                      >
+                        <option value="all">{en.allTags}</option>
+                        {flowTags.map((tag) => (
+                          <option key={tag} value={tag}>
+                            {tag}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
                   <div
                     role="group"
                     aria-label={en.diagramTypeAriaLabel}
@@ -755,7 +857,7 @@ export function AiPanel({
                 />
 
                 <ol className="flex flex-col gap-2">
-                  {displayFlows.flows.map((flow) => (
+                  {visibleFlows.flows.map((flow) => (
                     <li
                       key={flow.name}
                       className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
