@@ -30,7 +30,7 @@ function relativePathOf(file: File): string {
   )
 }
 
-type InputTab = 'upload' | 'paste' | 'url'
+type InputTab = 'upload' | 'paste'
 
 const fieldClass =
   'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-sky-500/60 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:placeholder:text-slate-600'
@@ -38,26 +38,13 @@ const fieldClass =
 const primaryButtonClass =
   'inline-flex items-center justify-center rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-60'
 
-const secondaryButtonClass =
-  'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700 dark:focus-visible:outline-sky-400'
-
 function isSpecFile(file: File): boolean {
   return SPEC_FILE.test(file.name)
-}
-
-function sourceNameFromUrl(target: string): string {
-  try {
-    const last = new URL(target).pathname.split('/').filter(Boolean).pop()
-    return last || 'remote-spec'
-  } catch {
-    return 'remote-spec'
-  }
 }
 
 const TABS: Array<{ id: InputTab; label: string }> = [
   { id: 'upload', label: en.tabs.upload },
   { id: 'paste', label: en.tabs.paste },
-  { id: 'url', label: en.tabs.url },
 ]
 
 function tabClass(selected: boolean): string {
@@ -77,7 +64,6 @@ export function InputScreen({
 }: InputScreenProps) {
   const [tab, setTab] = useState<InputTab>('upload')
   const [paste, setPaste] = useState('')
-  const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -207,36 +193,6 @@ export function InputScreen({
     }
     setError(null)
     onSpecLoaded(paste, 'pasted-spec')
-  }
-
-  async function onUrlSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const target = url.trim()
-    if (!target) {
-      setError(en.errors.urlEmpty)
-      return
-    }
-
-    setError(null)
-    setLoading(true)
-    try {
-      const response = await fetch(target)
-      if (!response.ok) {
-        setError(en.errors.urlHttp(response.status))
-        return
-      }
-      const text = await response.text()
-      if (!text.trim()) {
-        setError(en.errors.urlEmptyDocument)
-        return
-      }
-      onSpecFilesLoaded([{ path: target, text }], sourceNameFromUrl(target))
-    } catch {
-      // fetch throws TypeError for CORS failures and most network errors.
-      setError(en.errors.urlFetchFailed)
-    } finally {
-      setLoading(false)
-    }
   }
 
   function loadExample() {
@@ -405,34 +361,6 @@ export function InputScreen({
                   {en.paste.submit}
                 </button>
               </div>
-            </form>
-          ) : null}
-
-          {tab === 'url' ? (
-            <form className="flex flex-col gap-2" onSubmit={onUrlSubmit}>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <label htmlFor="spec-url" className="sr-only">
-                  {en.url.label}
-                </label>
-                <input
-                  id="spec-url"
-                  className={`${fieldClass} flex-1 font-mono text-xs`}
-                  type="url"
-                  inputMode="url"
-                  placeholder="https://example.com/openapi.yaml"
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
-                  disabled={loading}
-                />
-                <button
-                  type="submit"
-                  className={`${secondaryButtonClass} shrink-0`}
-                  disabled={loading}
-                >
-                  {en.url.submit}
-                </button>
-              </div>
-              <p className="text-[0.6875rem] text-slate-500">{en.url.hint}</p>
             </form>
           ) : null}
         </div>

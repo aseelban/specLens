@@ -1,14 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import petstoreSpec from '../../tests/fixtures/petstore.yaml?raw'
 import { InputScreen } from './InputScreen.tsx'
 
 describe('InputScreen', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   it('loads a file chosen from disk without parsing it', async () => {
     const user = userEvent.setup()
     const onSpecLoaded = vi.fn()
@@ -88,32 +84,6 @@ describe('InputScreen', () => {
     await user.click(screen.getByRole('button', { name: /visualize spec/i }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(/paste a spec first/i)
-    expect(onSpecLoaded).not.toHaveBeenCalled()
-  })
-
-  it('explains when a URL cannot be fetched', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
-    )
-    const user = userEvent.setup()
-    const onSpecLoaded = vi.fn()
-    render(
-      <InputScreen
-        onSpecLoaded={onSpecLoaded}
-        onSpecFilesLoaded={vi.fn()}
-        onArchiveLoaded={vi.fn()}
-      />,
-    )
-
-    await user.click(screen.getByRole('tab', { name: /fetch url/i }))
-    await user.type(
-      screen.getByLabelText(/spec url/i),
-      'https://example.com/openapi.yaml',
-    )
-    await user.click(screen.getByRole('button', { name: /load from url/i }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/cors/i)
     expect(onSpecLoaded).not.toHaveBeenCalled()
   })
 

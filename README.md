@@ -8,7 +8,7 @@ Large or multi-file specifications are often difficult to read directly: referen
 
 ### Specification Import and Validation
 
-- Load specifications by uploading JSON/YAML files, pasting a document, or fetching a URL.
+- Load specifications by uploading JSON/YAML files or pasting a document.
 - Import multi-file and ZIP archives; relative and remote `$ref` references are resolved and bundled in the browser.
 - Supports Swagger 2.0 (converted to OpenAPI 3.0) and OpenAPI 3.0, 3.1, and 3.2.
 - Validates documents and reports issues with their path, category, and readable messages.

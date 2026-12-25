@@ -74,7 +74,6 @@ export const input = {
   tabs: {
     upload: 'Upload File',
     paste: 'Paste Spec',
-    url: 'Fetch URL',
   },
   upload: {
     ariaLabel: 'Upload spec file',
@@ -91,11 +90,6 @@ export const input = {
     label: 'Paste a spec',
     placeholder: 'openapi: 3.0.3',
     submit: 'Visualize Spec',
-  },
-  url: {
-    label: 'Spec URL',
-    submit: 'Load from URL',
-    hint: 'Fetched directly from your browser — the host must allow CORS.',
   },
   exampleButton: 'Try the Petstore example',
   loading: 'Loading spec…',
@@ -121,13 +115,6 @@ export const input = {
       'Could not read those files. Try again or paste the spec instead.',
     dropFile: 'Drop a .json, .yaml, or .yml file, or paste the spec instead.',
     pasteEmpty: 'Paste a spec first.',
-    urlEmpty: 'Enter a URL to load.',
-    urlHttp: (status: number) =>
-      `Could not load that URL (HTTP ${status}). Upload the file or paste the spec instead.`,
-    urlEmptyDocument:
-      'That URL returned an empty document. Upload the file or paste the spec instead.',
-    urlFetchFailed:
-      'Could not fetch that URL. Browsers block many cross-origin spec URLs (CORS) and offline requests fail the same way. Upload the file or paste the spec instead — those stay on this device.',
   },
 } as const
 
