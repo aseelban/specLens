@@ -240,6 +240,91 @@ describe('flows validation and Mermaid', () => {
     expect(parsed.flows[0]?.steps).toHaveLength(2)
   })
 
+  it('recovers near-JSON such as single quotes, unquoted keys, comments, and raw newlines', () => {
+    const loose = `{
+      // Local models often add comments or leave strings unquoted.
+      flows: [
+        {
+          name: 'Adopt a pet',
+          steps: [
+            { title: 'List pets', endpoint: 'GET /pets' },
+            { title: 'Create a new
+pet', endpoint: 'post /pets' },
+            ...
+          ],
+        },
+      ],
+    }`
+    const parsed = parseFlowsResponse(loose)
+
+    expect(parsed.flows).toEqual([
+      {
+        name: 'Adopt a pet',
+        steps: [
+          { title: 'List pets', endpoint: 'GET /pets' },
+          { title: 'Create a new pet', endpoint: 'POST /pets' },
+        ],
+      },
+    ])
+  })
+
+  it('recovers smart quotes and loose JSON after a prose bracket', () => {
+    const smart = parseFlowsResponse(
+      '{“flows”:[{“name”:“Buy a pet”,“steps”:[{“title”:“List”,“endpoint”:“GET /pets”},{“title”:“Create”,“endpoint”:“POST /pets”}]}]}',
+    )
+    expect(smart.flows[0]?.name).toBe('Buy a pet')
+
+    const prefixed = parseFlowsResponse(
+      "[Note] Here is the flow set: { flows: [ { name: 'Buy a pet', steps: [ { title: 'List', endpoint: 'GET /pets' }, { title: 'Create', endpoint: 'POST /pets' } ] } ] }",
+    )
+    expect(prefixed.flows[0]?.steps.map((step) => step.endpoint)).toEqual([
+      'GET /pets',
+      'POST /pets',
+    ])
+  })
+
+  it('salvages complete flows and steps from truncated output', () => {
+    const parsed = parseFlowsResponse(
+      '{"flows":[{"name":"Care","steps":[{"title":"List","endpoint":"GET /pets"},{"title":"Create","endpoint":"POST /pets"},{"title":"Trunca',
+    )
+
+    expect(parsed).toEqual({
+      flows: [
+        {
+          name: 'Care',
+          steps: [
+            { title: 'List', endpoint: 'GET /pets' },
+            { title: 'Create', endpoint: 'POST /pets' },
+          ],
+        },
+      ],
+    })
+  })
+
+  it('accepts YAML-style flows from small models', () => {
+    const parsed = parseFlowsResponse(
+      `
+      flows:
+        - name: Adopt a pet
+          steps:
+            - title: List pets
+              endpoint: GET /pets
+            - title: Create pet
+              endpoint: POST /pets
+      `,
+    )
+
+    expect(parsed.flows).toEqual([
+      {
+        name: 'Adopt a pet',
+        steps: [
+          { title: 'List pets', endpoint: 'GET /pets' },
+          { title: 'Create pet', endpoint: 'POST /pets' },
+        ],
+      },
+    ])
+  })
+
   it('rejects invalid JSON and invalid shapes', () => {
     expect(() => parseFlowsResponse('not json')).toThrow(FlowsValidationError)
     expect(() => parseFlowsResponse('{"flows":[]}')).toThrow(
@@ -298,6 +383,106 @@ describe('flows validation and Mermaid', () => {
       'GET /pets',
       'POST /orders',
     ])
+  })
+
+  it('resolves decorated endpoints, base paths, URLs, template names, and operation ids', () => {
+    const response = parseFlowsResponse(
+      JSON.stringify({
+        flows: [
+          {
+            name: 'Full lifecycle',
+            steps: [
+              {
+                title: 'List pets',
+                endpoint: '[pets] GET /pets : List pets (listPets)',
+              },
+              {
+                title: 'Create pet',
+                endpoint: 'POST https://petstore.swagger.io/v2/pets',
+              },
+              {
+                title: 'Read pet',
+                endpoint: 'Endpoint: GET /v2/pets/{id}/',
+              },
+              {
+                title: 'Delete pet',
+                endpoint: 'delete /pets/:petId',
+              },
+              { title: 'Fetch via operation id', endpoint: 'GET getPet' },
+              { title: 'Create via operation id', endpoint: 'createPet' },
+              { title: 'Method field', endpoint: 'GET', path: '/pets' },
+              { title: 'Method key', endpoint: { GET: '/pets/{petId}' } },
+              {
+                title: 'Operation object',
+                endpoint: { operationId: 'listPets' },
+              },
+              { title: 'Dollar template', endpoint: 'GET /v2/pets/${petId}' },
+            ],
+          },
+        ],
+      }),
+    )
+
+    const filtered = filterFlowsByEndpoints(response, model.endpoints)
+
+    expect(filtered?.flows[0]?.steps.map((step) => step.endpoint)).toEqual([
+      'GET /pets',
+      'POST /pets',
+      'GET /pets/{petId}',
+      'DELETE /pets/{petId}',
+      'GET /pets/{petId}',
+      'POST /pets',
+      'GET /pets',
+      'GET /pets/{petId}',
+      'GET /pets',
+      'GET /pets/{petId}',
+    ])
+  })
+
+  it('uses step wording to pick the right method for path-only steps', () => {
+    const response = parseFlowsResponse(
+      JSON.stringify({
+        flows: [
+          {
+            name: 'Browse and manage',
+            steps: [
+              { title: 'List pets', endpoint: '/pets' },
+              { title: 'Create a pet', endpoint: '/pets' },
+              { title: 'Get a pet by id', endpoint: '/pets/{id}' },
+              { title: 'Delete a pet', endpoint: '/pets/{id}' },
+            ],
+          },
+        ],
+      }),
+    )
+
+    const filtered = filterFlowsByEndpoints(response, model.endpoints)
+
+    expect(filtered?.flows[0]?.steps.map((step) => step.endpoint)).toEqual([
+      'GET /pets',
+      'POST /pets',
+      'GET /pets/{petId}',
+      'DELETE /pets/{petId}',
+    ])
+  })
+
+  it('still rejects invented endpoints and unsupported methods', () => {
+    const response = parseFlowsResponse(
+      JSON.stringify({
+        flows: [
+          {
+            name: 'Invented',
+            steps: [
+              { title: 'Login', endpoint: 'POST /admin/v2/login' },
+              { title: 'Bad method', endpoint: 'POST /pets/{petId}' },
+              { title: 'Also invented', endpoint: '/not-in-catalog' },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(filterFlowsByEndpoints(response, model.endpoints)).toBeNull()
   })
 
   it('renders flowchart and sequence Mermaid diagrams', () => {

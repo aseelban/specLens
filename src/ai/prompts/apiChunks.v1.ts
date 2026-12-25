@@ -1,6 +1,6 @@
 import type { AiMessage } from '../providers.ts'
 
-export const CHUNK_PROMPT_VERSION = 'api-chunks.v1'
+export const CHUNK_PROMPT_VERSION = 'api-chunks.v2'
 
 const SECTION_SYSTEM_PROMPT = `You summarize one section of an API for a frontend developer.
 Use only the endpoints listed. Do not invent endpoints, fields, or behavior.
@@ -24,7 +24,7 @@ Return ONLY strict JSON, with no markdown or commentary, matching exactly:
 {"flows":[{"name":"string","steps":[{"title":"string","endpoint":"METHOD /path"}]}]}
 Rules:
 - Return 1 or 2 workflows, each with 2 or more sequential steps.
-- Every step's "endpoint" must be copied exactly from the endpoints listed below.
+- Every step's "endpoint" must be copied exactly from the endpoints listed below as "METHOD /path", for example "GET /pets". Never include summaries, operation ids, full URLs, backticks, or base path prefixes in the endpoint value.
 - Do not invent paths. If fewer than 2 listed endpoints can be connected, return {"flows":[]}.`
 
 export function buildSectionFlowsMessages(

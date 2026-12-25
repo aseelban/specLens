@@ -10,3 +10,89 @@ body,
 #root {
   height: 100%;
 }
+
+@keyframes lattice-pulse-dash {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes lattice-halo {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes lattice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lattice-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes result-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lattice-pulse {
+  animation: lattice-pulse-dash 3.6s linear infinite;
+}
+
+.lattice-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lattice-halo 2.4s ease-out infinite;
+}
+
+.lattice-loader-enter {
+  animation: lattice-enter 300ms ease-out both;
+}
+
+.lattice-loader-leave {
+  animation: lattice-leave 260ms ease-in both;
+}
+
+.result-fade-in {
+  animation: result-enter 320ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lattice-pulse,
+  .lattice-halo {
+    animation: none;
+  }
+
+  .lattice-loader-enter,
+  .lattice-loader-leave,
+  .result-fade-in {
+    animation-duration: 1ms;
+  }
+}

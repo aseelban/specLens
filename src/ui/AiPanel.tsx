@@ -31,6 +31,7 @@ import { ExportMenu } from './diagram/ExportMenu.tsx'
 import { LocalAiControls } from './LocalAiControls.tsx'
 import { MarkdownRenderer } from './MarkdownRenderer.tsx'
 import { MermaidDiagram } from './MermaidDiagram.tsx'
+import { NeuralLatticeLoader } from './NeuralLatticeLoader.tsx'
 import { modelCacheKey } from './modelKey.ts'
 import { hashString, usePersistedState } from './usePersistedState.ts'
 import { aiPanel as en } from '../locales/en.ts'
@@ -62,6 +63,8 @@ const ALL_FEATURES: FeatureId[] = [
   'suggest-flows',
 ]
 type Phase = 'idle' | 'confirm' | 'streaming' | 'done' | 'error'
+
+const LOADER_EXIT_MS = 260
 
 const FEATURES: Array<{ id: FeatureId; label: string; hint: string }> = [
   {
@@ -131,6 +134,21 @@ function flowTag(flow: FlowsResponse['flows'][number]): string | null {
   return match ? match[1]! : null
 }
 
+/** Latest complete flow name detected in the hidden stream buffer. */
+function latestFlowName(buffer: string): string | null {
+  const matches = [...buffer.matchAll(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"/g)]
+  const raw = matches.at(-1)?.[1]
+  if (!raw) return null
+  try {
+    const decoded: unknown = JSON.parse(`"${raw}"`)
+    if (typeof decoded !== 'string') return null
+    const name = decoded.trim()
+    return name || null
+  } catch {
+    return null
+  }
+}
+
 function AnalysisProgress({ steps }: { steps: AnalysisStep[] }) {
   return (
     <ol
@@ -195,7 +213,8 @@ export function AiPanel({
   )
 
   const [phase, setPhase] = useState<Phase>('idle')
-  const [output, setOutput] = useState('')
+  const [streamBuffer, setStreamBuffer] = useState('')
+  const [loaderLeaving, setLoaderLeaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [flows, setFlows] = useState<FlowsResponse | null>(null)
   const [steps, setSteps] = useState<AnalysisStep[]>([])
@@ -211,7 +230,30 @@ export function AiPanel({
   >(aiSettings.providerId === 'local' ? 'anthropic' : aiSettings.providerId)
 
   const abortRef = useRef<AbortController | null>(null)
+  const loaderTimerRef = useRef<number | null>(null)
   const diagramRef = useRef<HTMLDivElement>(null)
+
+  const usesLatticeLoader =
+    feature === 'explain-api' || feature === 'suggest-flows'
+  const liveFlowName = useMemo(
+    () => (feature === 'suggest-flows' ? latestFlowName(streamBuffer) : null),
+    [feature, streamBuffer],
+  )
+  const stopLoaderExit = useCallback(() => {
+    if (loaderTimerRef.current !== null) {
+      window.clearTimeout(loaderTimerRef.current)
+      loaderTimerRef.current = null
+    }
+    setLoaderLeaving(false)
+  }, [])
+  useEffect(
+    () => () => {
+      if (loaderTimerRef.current !== null) {
+        window.clearTimeout(loaderTimerRef.current)
+      }
+    },
+    [],
+  )
 
   const providerOption = getProviderOption(aiSettings.providerId)
   const providerName = providerOption?.name ?? en.providerFallbackName
@@ -310,10 +352,10 @@ export function AiPanel({
   const displayPhase: Phase = showCached ? 'done' : phase
   const displayOutput =
     phase === 'done' || phase === 'streaming'
-      ? output
+      ? streamBuffer
       : showCached
         ? (cachedResult?.output ?? '')
-        : output
+        : streamBuffer
   const displayFlows = flows ?? (showCached ? cachedFlows : null)
 
   const selectedModelInfo = getModelInfo(
@@ -326,10 +368,11 @@ export function AiPanel({
       : null
 
   function reset() {
+    stopLoaderExit()
     abortRef.current?.abort()
     abortRef.current = null
     setPhase('idle')
-    setOutput('')
+    setStreamBuffer('')
     setError(null)
     setFlows(null)
     setLocalContextMessages(null)
@@ -350,17 +393,18 @@ export function AiPanel({
     if (previousParsedSpec.current === parsedSpec) return
     previousParsedSpec.current = parsedSpec
 
+    stopLoaderExit()
     abortRef.current?.abort()
     abortRef.current = null
     setPhase('idle')
-    setOutput('')
+    setStreamBuffer('')
     setError(null)
     setFlows(null)
     setSteps([])
     setLocalContextMessages(null)
     setDismissedKey(resultKeyJson)
     clearAiResponseCache()
-  }, [clearAiResponseCache, parsedSpec, resultKeyJson])
+  }, [clearAiResponseCache, parsedSpec, resultKeyJson, stopLoaderExit])
 
   function chooseFeature(next: FeatureId) {
     reset()
@@ -368,9 +412,10 @@ export function AiPanel({
   }
 
   async function prepare() {
+    stopLoaderExit()
     setError(null)
     setFlows(null)
-    setOutput('')
+    setStreamBuffer('')
     setDismissedKey(null)
     setLocalContextMessages(null)
 
@@ -433,8 +478,9 @@ export function AiPanel({
 
     const controller = new AbortController()
     abortRef.current = controller
+    stopLoaderExit()
     setPhase('streaming')
-    setOutput('')
+    setStreamBuffer('')
     setError(null)
     setFlows(null)
     setSteps([])
@@ -448,7 +494,7 @@ export function AiPanel({
         if (attempt > 0) clearAiResponseCache()
         text = ''
         parsedFlows = undefined
-        setOutput('')
+        setStreamBuffer('')
         setFlows(null)
         setSteps([])
 
@@ -480,7 +526,7 @@ export function AiPanel({
                 stepsRef.current = next
                 setSteps(next)
               },
-              onText: setOutput,
+              onText: setStreamBuffer,
             })
           } else {
             for await (const chunk of provider.complete(messagesToSend, {
@@ -488,7 +534,7 @@ export function AiPanel({
               maxTokens: 2048,
             })) {
               text += chunk
-              setOutput(text)
+              setStreamBuffer(text)
             }
           }
 
@@ -531,8 +577,16 @@ export function AiPanel({
         output: text,
         ...(parsedFlows ? { flows: parsedFlows } : {}),
       })
+      if (usesLatticeLoader) {
+        setLoaderLeaving(true)
+        loaderTimerRef.current = window.setTimeout(() => {
+          loaderTimerRef.current = null
+          setLoaderLeaving(false)
+        }, LOADER_EXIT_MS)
+      }
       setPhase('done')
     } catch (cause) {
+      stopLoaderExit()
       if (controller.signal.aborted) {
         setPhase('idle')
         setError(en.requestCancelledError)
@@ -751,160 +805,187 @@ export function AiPanel({
           </div>
         ) : null}
 
-        {phase === 'streaming' ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <p
-                role="status"
-                className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"
-              >
-                <span
-                  aria-hidden="true"
-                  className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-sky-600 dark:border-slate-500 dark:border-t-sky-400"
-                />
-                {steps.length > 1 ? en.analyzingApi : en.streamingResponse}
-              </p>
-              <button
-                type="button"
-                onClick={cancel}
-                className={secondaryButtonClass}
-              >
-                {en.cancel}
-              </button>
+        <div className="relative">
+          {(phase === 'streaming' || loaderLeaving) && usesLatticeLoader ? (
+            <div
+              className={
+                loaderLeaving
+                  ? 'lattice-loader-leave pointer-events-none absolute inset-0 z-20'
+                  : 'lattice-loader-enter flex flex-col gap-2'
+              }
+            >
+              <NeuralLatticeLoader
+                status={
+                  feature === 'suggest-flows'
+                    ? en.lattice.flowsStatus
+                    : en.lattice.overviewStatus
+                }
+                subtitle={
+                  liveFlowName
+                    ? en.lattice.draftingWorkflow(liveFlowName)
+                    : en.lattice.mappingSubtitle
+                }
+                onCancel={phase === 'streaming' ? cancel : undefined}
+              />
+              {steps.length > 1 ? <AnalysisProgress steps={steps} /> : null}
             </div>
-            {steps.length > 1 ? <AnalysisProgress steps={steps} /> : null}
-            <div className="max-h-[28rem] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-4">
-              {output ? (
-                <MarkdownRenderer content={output} />
-              ) : (
-                <p className="text-sm text-slate-400">
-                  {en.streamingPlaceholder}
+          ) : null}
+
+          {phase === 'streaming' && !usesLatticeLoader ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  role="status"
+                  className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-3 w-3 animate-spin rounded-full border border-slate-400 border-t-sky-600 dark:border-slate-500 dark:border-t-sky-400"
+                  />
+                  {steps.length > 1 ? en.analyzingApi : en.streamingResponse}
                 </p>
-              )}
-            </div>
-          </div>
-        ) : null}
-
-        {displayPhase === 'done' ? (
-          <div className="flex flex-col gap-3">
-            {error ? (
-              <p
-                role="status"
-                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-              >
-                {error}
-              </p>
-            ) : null}
-            {feature === 'suggest-flows' && visibleFlows ? (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  {displayFlows &&
-                  displayFlows.flows.length > 3 &&
-                  flowTags.length > 0 ? (
-                    <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                      {en.filterFlowsByTag}
-                      <select
-                        value={flowTagFilter}
-                        onChange={(event) =>
-                          setFlowTagFilter(event.target.value)
-                        }
-                        className={`${selectClass} w-auto`}
-                      >
-                        <option value="all">{en.allTags}</option>
-                        {flowTags.map((tag) => (
-                          <option key={tag} value={tag}>
-                            {tag}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : null}
-                  <div
-                    role="group"
-                    aria-label={en.diagramTypeAriaLabel}
-                    className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
-                  >
-                    {(['flowchart', 'sequence'] as const).map((kind) => (
-                      <button
-                        key={kind}
-                        type="button"
-                        aria-pressed={mermaidKind === kind}
-                        onClick={() => setMermaidKind(kind)}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                          mermaidKind === kind
-                            ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
-                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                        }`}
-                      >
-                        {kind === 'flowchart' ? en.flowchart : en.sequence}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="ml-auto">
-                    <ExportMenu
-                      elementRef={diagramRef}
-                      apiTitle={model.info.title}
-                      apiVersion={model.info.version}
-                      view="user-flows"
-                    />
-                  </div>
-                </div>
-
-                <MermaidDiagram
-                  code={mermaidCode}
-                  dark={dark}
-                  containerRef={diagramRef}
-                />
-
-                <ol className="flex flex-col gap-2">
-                  {visibleFlows.flows.map((flow) => (
-                    <li
-                      key={flow.name}
-                      className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
-                    >
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                        {flow.name}
-                      </p>
-                      {flow.description ? (
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          {flow.description}
-                        </p>
-                      ) : null}
-                      <ol className="mt-1.5 flex flex-col gap-1">
-                        {flow.steps.map((step, index) => (
-                          <li
-                            key={`${step.endpoint}-${index}`}
-                            className="text-xs text-slate-600 dark:text-slate-300"
-                          >
-                            <span className="font-medium">{index + 1}.</span>{' '}
-                            {step.title}{' '}
-                            <code className="font-mono text-[0.6875rem] text-sky-700 dark:text-sky-300">
-                              {step.endpoint}
-                            </code>
-                          </li>
-                        ))}
-                      </ol>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : (
-              <div className="max-h-[32rem] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-4">
-                <MarkdownRenderer content={displayOutput} />
+                <button
+                  type="button"
+                  onClick={cancel}
+                  className={secondaryButtonClass}
+                >
+                  {en.cancel}
+                </button>
               </div>
-            )}
-
-            <div>
-              <button
-                type="button"
-                onClick={reset}
-                className={secondaryButtonClass}
-              >
-                {en.newRequest}
-              </button>
+              {steps.length > 1 ? <AnalysisProgress steps={steps} /> : null}
+              <div className="max-h-[28rem] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-4">
+                {streamBuffer ? (
+                  <MarkdownRenderer content={streamBuffer} />
+                ) : (
+                  <p className="text-sm text-slate-400">
+                    {en.streamingPlaceholder}
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+
+          {displayPhase === 'done' ? (
+            <div className="result-fade-in flex flex-col gap-3">
+              {error ? (
+                <p
+                  role="status"
+                  className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                >
+                  {error}
+                </p>
+              ) : null}
+              {feature === 'suggest-flows' && visibleFlows ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {displayFlows &&
+                    displayFlows.flows.length > 3 &&
+                    flowTags.length > 0 ? (
+                      <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                        {en.filterFlowsByTag}
+                        <select
+                          value={flowTagFilter}
+                          onChange={(event) =>
+                            setFlowTagFilter(event.target.value)
+                          }
+                          className={`${selectClass} w-auto`}
+                        >
+                          <option value="all">{en.allTags}</option>
+                          {flowTags.map((tag) => (
+                            <option key={tag} value={tag}>
+                              {tag}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : null}
+                    <div
+                      role="group"
+                      aria-label={en.diagramTypeAriaLabel}
+                      className="flex gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800"
+                    >
+                      {(['flowchart', 'sequence'] as const).map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          aria-pressed={mermaidKind === kind}
+                          onClick={() => setMermaidKind(kind)}
+                          className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                            mermaidKind === kind
+                              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-slate-50'
+                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                          }`}
+                        >
+                          {kind === 'flowchart' ? en.flowchart : en.sequence}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="ml-auto">
+                      <ExportMenu
+                        elementRef={diagramRef}
+                        apiTitle={model.info.title}
+                        apiVersion={model.info.version}
+                        view="user-flows"
+                      />
+                    </div>
+                  </div>
+
+                  <MermaidDiagram
+                    code={mermaidCode}
+                    dark={dark}
+                    containerRef={diagramRef}
+                  />
+
+                  <ol className="flex flex-col gap-2">
+                    {visibleFlows.flows.map((flow) => (
+                      <li
+                        key={flow.name}
+                        className="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
+                      >
+                        <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                          {flow.name}
+                        </p>
+                        {flow.description ? (
+                          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                            {flow.description}
+                          </p>
+                        ) : null}
+                        <ol className="mt-1.5 flex flex-col gap-1">
+                          {flow.steps.map((step, index) => (
+                            <li
+                              key={`${step.endpoint}-${index}`}
+                              className="text-xs text-slate-600 dark:text-slate-300"
+                            >
+                              <span className="font-medium">{index + 1}.</span>{' '}
+                              {step.title}{' '}
+                              <code className="font-mono text-[0.6875rem] text-sky-700 dark:text-sky-300">
+                                {step.endpoint}
+                              </code>
+                            </li>
+                          ))}
+                        </ol>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              ) : (
+                <div className="max-h-[32rem] overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-4">
+                  <MarkdownRenderer content={displayOutput} />
+                </div>
+              )}
+
+              <div>
+                <button
+                  type="button"
+                  onClick={reset}
+                  className={secondaryButtonClass}
+                >
+                  {en.newRequest}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   )

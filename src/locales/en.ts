@@ -235,6 +235,13 @@ export const aiPanel = {
   filterFlowsByTag: 'Filter flows by tag',
   allTags: 'All tags',
   streamingPlaceholder: '…',
+  lattice: {
+    overviewStatus: 'Structuring API architecture...',
+    flowsStatus: 'Synthesizing workflow diagram...',
+    defaultStatus: 'Synthesizing response...',
+    mappingSubtitle: 'Mapping endpoints & relationships',
+    draftingWorkflow: (name: string) => `Drafting workflow: ${name}`,
+  },
 
   diagramTypeAriaLabel: 'Diagram type',
   flowchart: 'Flowchart',
