@@ -40,6 +40,7 @@ Large or multi-file specifications are often difficult to read directly: referen
 
 - Interactive endpoint map powered by React Flow and laid out with Dagre.
 - Filter by tag, search diagram nodes, and click nodes to highlight related context.
+- The currently selected endpoint is focused automatically when the diagram opens, zoomed in 3× to its node, and clicking an endpoint node updates the app-wide selection.
 - Open endpoint details directly from the endpoint map.
 - Export diagrams as PNG (with selectable scale and background), SVG, or PDF (fit to diagram or A4 landscape).
 - Includes a warning and SVG fallback when a diagram exceeds safe browser canvas limits for PNG export.

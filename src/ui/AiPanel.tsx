@@ -53,6 +53,8 @@ type AiPanelProps = {
   onOpenSettings: () => void
   onSaveAiSettings?: (settings: AiSettings) => void
   getEndpointContext?: (path: string, method: string) => Promise<string>
+  /** Called when the endpoint dropdown changes in the assistant view. */
+  onSelectEndpoint?: (endpointId: string) => void
 }
 
 type FeatureId = 'explain-api' | 'explain-endpoint' | 'suggest-flows'
@@ -189,6 +191,7 @@ export function AiPanel({
   onOpenSettings,
   onSaveAiSettings,
   getEndpointContext,
+  onSelectEndpoint,
 }: AiPanelProps) {
   const model = parsedSpec
   const queryClient = useQueryClient()
@@ -251,6 +254,10 @@ export function AiPanel({
       if (loaderTimerRef.current !== null) {
         window.clearTimeout(loaderTimerRef.current)
       }
+      // Abort any in-flight request when the panel unmounts (for example when
+      // the selected endpoint changes while the assistant is open).
+      abortRef.current?.abort()
+      abortRef.current = null
     },
     [],
   )
@@ -289,11 +296,12 @@ export function AiPanel({
     })
   }
 
+  // When the host supplies the current endpoint (the Explorer AI tab), it is
+  // the source of truth so selecting an endpoint elsewhere updates the panel.
   const selectedEndpoint =
-    model.endpoints.find((item) => item.id === endpointId) ??
     endpoint ??
+    model.endpoints.find((item) => item.id === endpointId) ??
     model.endpoints[0]
-
   // The exact messages that would be sent right now. Completed answers are
   // cached under a hash of these (+ provider/model), never under the API key.
   const currentMessages = useMemo<AiMessage[] | null>(() => {
@@ -723,10 +731,12 @@ export function AiPanel({
           <label className="flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {en.endpointLabel}
             <select
-              value={endpointId}
+              value={selectedEndpoint?.id ?? endpointId}
               onChange={(event) => {
+                const nextId = event.target.value
                 reset()
-                setEndpointId(event.target.value)
+                setEndpointId(nextId)
+                onSelectEndpoint?.(nextId)
               }}
               className={`${selectClass} font-mono normal-case tracking-normal`}
             >

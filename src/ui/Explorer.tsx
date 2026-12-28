@@ -756,11 +756,16 @@ export function Explorer({
 
   const selectEndpoint = useCallback(
     (id: string, index: number) => {
-      setSelectedId(id)
       setActiveIndex(index)
-      setView('details')
+      setUiState((previous) => ({
+        ...previous,
+        selectedId: id,
+        // While the AI Assistant is open, keep it open and follow the newly
+        // chosen endpoint; otherwise open its details as before.
+        view: previous.view === 'ai' ? 'ai' : 'details',
+      }))
     },
-    [setSelectedId, setView],
+    [setUiState],
   )
 
   const openEndpointFromDiagram = useCallback(
@@ -1097,6 +1102,7 @@ export function Explorer({
               />
             ) : view === 'ai' && aiSettings ? (
               <AiPanel
+                key={selectedEndpoint?.id ?? 'no-endpoint'}
                 parsedSpec={model}
                 aiSettings={aiSettings}
                 endpoint={selectedEndpoint}
@@ -1105,6 +1111,7 @@ export function Explorer({
                 onOpenSettings={() => setSettingsOpen(true)}
                 onSaveAiSettings={onSaveAiSettings}
                 getEndpointContext={getEndpointContext}
+                onSelectEndpoint={setSelectedId}
               />
             ) : view === 'overview' ? null : view === 'details' ? (
               <EndpointDetails
@@ -1122,8 +1129,10 @@ export function Explorer({
                 <DiagramView
                   model={model}
                   dark={dark}
+                  selectedEndpointId={selectedEndpoint?.id ?? null}
                   layoutDiagram={layoutDiagram}
                   onOpenEndpoint={openEndpointFromDiagram}
+                  onSelectEndpoint={setSelectedId}
                 />
               </Suspense>
             )}

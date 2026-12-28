@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { NodeMouseHandler } from '@xyflow/react'
 import {
@@ -7,6 +7,7 @@ import {
   type DiagramGraphResult,
 } from '../../core/diagram.ts'
 import {
+  endpointNodeId,
   getConnectedNodeIds,
   schemaNodeHeight,
   searchGraphNodes,
@@ -26,6 +27,10 @@ type DiagramViewProps = {
   model: ApiModel
   dark: boolean
   onOpenEndpoint: (endpointId: string) => void
+  /** Currently selected endpoint; its diagram node is focused automatically. */
+  selectedEndpointId?: string | null
+  /** Keeps the app-wide selection in sync when a diagram node is clicked. */
+  onSelectEndpoint?: (endpointId: string) => void
   /** Worker-backed layout. Falls back to the pure function when omitted. */
   layoutDiagram?: (options: DiagramGraphOptions) => Promise<DiagramGraphResult>
 }
@@ -148,9 +153,13 @@ export default function DiagramView({
   dark,
   layoutDiagram,
   onOpenEndpoint,
+  selectedEndpointId,
+  onSelectEndpoint,
 }: DiagramViewProps) {
   const [query, setQuery] = useState('')
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(() =>
+    selectedEndpointId ? endpointNodeId(selectedEndpointId) : null,
+  )
   const [retryToken, setRetryToken] = useState(0)
   const searchId = useId()
   const canvasRef = useRef<HTMLDivElement>(null)
@@ -242,6 +251,18 @@ export default function DiagramView({
   )
 
   const selectedNode = graph.nodes.find((node) => node.id === selectedNodeId)
+
+  // Follow the app-wide endpoint selection (for example when the diagram was
+  // opened with a persisted selection or the selection changes elsewhere).
+  // Local focus changes (clicking a tag/schema, clearing focus) do not touch
+  // the endpoint prop, so they are not overwritten.
+  const appliedEndpointRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!selectedEndpointId) return
+    if (appliedEndpointRef.current === selectedEndpointId) return
+    appliedEndpointRef.current = selectedEndpointId
+    setSelectedNodeId(endpointNodeId(selectedEndpointId))
+  }, [selectedEndpointId])
 
   const highlighted = useMemo(() => {
     // An active search is strict: only matches stay lit — including an
@@ -359,6 +380,10 @@ export default function DiagramView({
   // button, or a double-click below). Pane clicks also clear the focus.
   const onNodeClick: NodeMouseHandler = (_event, node) => {
     setSelectedNodeId((previous) => (previous === node.id ? null : node.id))
+    if (node.type === 'endpoint') {
+      const data = node.data as EndpointNodeData
+      onSelectEndpoint?.(data.endpointId)
+    }
   }
 
   const onNodeDoubleClick: NodeMouseHandler = (_event, node) => {
@@ -526,6 +551,9 @@ export default function DiagramView({
             edges={displayEdges}
             dark={dark}
             fitViewSignature={fitViewSignature}
+            zoomNodeId={
+              selectedNode?.type === 'endpoint' ? selectedNode.id : null
+            }
             onNodeClick={onNodeClick}
             onNodeDoubleClick={onNodeDoubleClick}
             onPaneClick={() => setSelectedNodeId(null)}

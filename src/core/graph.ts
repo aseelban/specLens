@@ -171,7 +171,7 @@ function schemaNodeId(name: string): string {
   return `schema:${name}`
 }
 
-function endpointNodeId(id: string): string {
+export function endpointNodeId(id: string): string {
   return `endpoint:${id}`
 }
 

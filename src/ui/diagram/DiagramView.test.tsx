@@ -13,11 +13,13 @@ vi.mock('./GraphCanvas.tsx', () => ({
   GraphCanvas: ({
     nodes,
     edges,
+    zoomNodeId,
     onNodeClick,
     onPaneClick,
   }: {
     nodes: Array<{ id: string }>
     edges: Array<{ style?: { opacity?: number } }>
+    zoomNodeId?: string | null
     onNodeClick?: (event: unknown, node: never) => void
     onPaneClick?: () => void
   }) => (
@@ -28,6 +30,7 @@ vi.mock('./GraphCanvas.tsx', () => ({
       <p data-testid="visible-edges">
         {edges.filter((edge) => (edge.style?.opacity ?? 1) > 0).length}
       </p>
+      <p data-testid="zoom-node">{zoomNodeId ?? 'none'}</p>
       {nodes.map((node) => (
         <button
           key={node.id}
@@ -57,10 +60,20 @@ const model = await loadModel(petstore)
 
 function renderDiagramView(
   onOpenEndpoint: (id: string) => void = () => undefined,
+  options: {
+    selectedEndpointId?: string | null
+    onSelectEndpoint?: (id: string) => void
+  } = {},
 ) {
   return render(
     <QueryClientProvider client={createSpeclensQueryClient()}>
-      <DiagramView model={model} dark={false} onOpenEndpoint={onOpenEndpoint} />
+      <DiagramView
+        model={model}
+        dark={false}
+        onOpenEndpoint={onOpenEndpoint}
+        selectedEndpointId={options.selectedEndpointId}
+        onSelectEndpoint={options.onSelectEndpoint}
+      />
     </QueryClientProvider>,
   )
 }
@@ -154,6 +167,82 @@ describe('DiagramView', () => {
     expect(screen.getByTestId('graph-counts')).toHaveTextContent(
       '7 nodes / 4 edges',
     )
+  })
+
+  it('auto-focuses and zooms the currently selected endpoint when opened', () => {
+    renderDiagramView(undefined, { selectedEndpointId: 'getPet' })
+
+    expect(screen.getByText(/Focusing:/)).toBeInTheDocument()
+    expect(screen.getByText('GET /pets/{petId}')).toBeInTheDocument()
+    expect(screen.getByTestId('zoom-node')).toHaveTextContent('endpoint:getPet')
+    expect(
+      Number(screen.getByTestId('visible-edges').textContent),
+    ).toBeLessThan(4)
+  })
+
+  it('zooms to clicked endpoint nodes and clears the zoom target after clearing', async () => {
+    const user = userEvent.setup()
+    renderDiagramView(undefined, {
+      selectedEndpointId: 'listPets',
+      onSelectEndpoint: vi.fn(),
+    })
+
+    expect(screen.getByTestId('zoom-node')).toHaveTextContent(
+      'endpoint:listPets',
+    )
+
+    await user.click(screen.getByTestId('node-button-endpoint:createPet'))
+    expect(screen.getByTestId('zoom-node')).toHaveTextContent(
+      'endpoint:createPet',
+    )
+
+    await user.click(screen.getByTestId('node-button-tag:pets'))
+    expect(screen.getByTestId('zoom-node')).toHaveTextContent('none')
+  })
+
+  it('syncs endpoint node clicks with the app-wide selection', async () => {
+    const user = userEvent.setup()
+    const onSelectEndpoint = vi.fn()
+    renderDiagramView(undefined, {
+      selectedEndpointId: 'listPets',
+      onSelectEndpoint,
+    })
+
+    expect(screen.getByText('GET /pets')).toBeInTheDocument()
+    await user.click(screen.getByTestId('node-button-endpoint:createPet'))
+
+    expect(onSelectEndpoint).toHaveBeenCalledWith('createPet')
+    expect(screen.getByText('POST /pets')).toBeInTheDocument()
+  })
+
+  it('follows the selected endpoint prop when it changes', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <QueryClientProvider client={createSpeclensQueryClient()}>
+        <DiagramView
+          model={model}
+          dark={false}
+          onOpenEndpoint={() => undefined}
+          selectedEndpointId="listPets"
+        />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByText('GET /pets')).toBeInTheDocument()
+    await user.click(screen.getByTestId('node-button-endpoint:createPet'))
+    expect(screen.getByText('POST /pets')).toBeInTheDocument()
+
+    rerender(
+      <QueryClientProvider client={createSpeclensQueryClient()}>
+        <DiagramView
+          model={model}
+          dark={false}
+          onOpenEndpoint={() => undefined}
+          selectedEndpointId="deletePet"
+        />
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText('DELETE /pets/{petId}')).toBeInTheDocument()
   })
 
   it('focuses an endpoint node on click instead of navigating away', async () => {

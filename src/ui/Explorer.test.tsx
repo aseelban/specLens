@@ -1,13 +1,24 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import petstore from '../../tests/fixtures/petstore-3.0.yaml?raw'
+import { DEFAULT_AI_SETTINGS } from '../ai/settings.ts'
 import { buildModel } from '../core/buildModel.ts'
 import type { ApiModel } from '../core/model.ts'
 import { parseSpec } from '../core/parse.ts'
 import { Explorer } from './Explorer.tsx'
 import { createSpeclensQueryClient } from './queryClient.ts'
+
+vi.mock('./diagram/GraphCanvas.tsx', () => ({
+  GraphCanvas: ({ nodes }: { nodes: Array<{ id: string }> }) => (
+    <div data-testid="graph">
+      {nodes.map((node) => (
+        <span key={node.id}>{node.id}</span>
+      ))}
+    </div>
+  ),
+}))
 
 async function loadModel(raw: string): Promise<ApiModel> {
   const result = await parseSpec(raw)
@@ -152,6 +163,50 @@ describe('Explorer', () => {
     ).toBeGreaterThan(0)
     expect(screen.getByText('201')).toBeInTheDocument()
     expect(screen.getByText('No parameters.')).toBeInTheDocument()
+  })
+
+  it('auto-selects the current endpoint in AI Assistant and keeps it in sync', async () => {
+    const user = userEvent.setup()
+    renderExplorer({ aiSettings: DEFAULT_AI_SETTINGS })
+
+    await user.click(screen.getByRole('option', { name: /get a pet by id/i }))
+    await user.click(screen.getByRole('tab', { name: 'AI Assistant' }))
+
+    const endpointSelect = screen.getByRole('combobox', { name: 'Endpoint' })
+    expect(endpointSelect).toHaveValue('getPet')
+
+    // Choosing another endpoint while the assistant is open stays in the
+    // assistant and updates its endpoint instead of leaving for Details.
+    await user.click(screen.getByRole('option', { name: /create a pet/i }))
+    expect(screen.getByRole('tab', { name: 'AI Assistant' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('combobox', { name: 'Endpoint' })).toHaveValue(
+      'createPet',
+    )
+
+    // Changing the dropdown also updates the sidebar/global selection.
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Endpoint' }),
+      'deletePet',
+    )
+    const list = screen.getByRole('listbox', { name: 'Endpoints' })
+    expect(
+      within(list).getByRole('option', { selected: true }),
+    ).toHaveAccessibleName(/delete a pet/i)
+  })
+
+  it('opens the diagram with the current endpoint already focused', async () => {
+    const user = userEvent.setup()
+    renderExplorer()
+
+    await user.click(screen.getByRole('option', { name: /get a pet by id/i }))
+    await user.click(screen.getByRole('tab', { name: 'Diagram' }))
+
+    expect(await screen.findByText(/Focusing:/)).toBeInTheDocument()
+    expect(screen.getByText('GET /pets/{petId}')).toBeInTheDocument()
+    expect(screen.getByText('endpoint:getPet')).toBeInTheDocument()
   })
 
   it('supports keyboard navigation with the arrow keys and Enter', async () => {

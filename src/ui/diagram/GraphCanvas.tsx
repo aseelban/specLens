@@ -11,7 +11,7 @@ import {
   type NodeTypes,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type {
   EndpointNodeData,
   GraphEdge,
@@ -28,15 +28,53 @@ const nodeTypes = {
   tag: TagNode,
 } as unknown as NodeTypes
 
-function FitViewOnChange({ signature }: { signature: string }) {
-  const { fitView } = useReactFlow()
+/** Zoom applied to the currently active endpoint box. */
+export const ACTIVE_ENDPOINT_ZOOM = 3
+const VIEWPORT_DURATION = 300
+
+/**
+ * Controls the viewport when the graph or the active endpoint changes.
+ *
+ * - An active endpoint is centered and zoomed in 3× so its box is readable.
+ * - If the active selection is cleared or a non-endpoint node is focused, the
+ *   current viewport is kept (no unexpected jump).
+ * - Graph/filter changes without an active endpoint fit the whole diagram.
+ */
+function ViewportController({
+  signature,
+  zoomNodeId,
+}: {
+  signature: string
+  zoomNodeId: string | null
+}) {
+  const { fitView, setCenter, getInternalNode } = useReactFlow()
+  const previousSignatureRef = useRef<string | null>(null)
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      void fitView({ padding: 0.16, duration: 250 })
+      const signatureChanged = previousSignatureRef.current !== signature
+      previousSignatureRef.current = signature
+
+      if (zoomNodeId) {
+        const node = getInternalNode(zoomNodeId)
+        if (node) {
+          const width = node.measured.width ?? node.width ?? 0
+          const height = node.measured.height ?? node.height ?? 0
+          void setCenter(
+            node.internals.positionAbsolute.x + width / 2,
+            node.internals.positionAbsolute.y + height / 2,
+            { zoom: ACTIVE_ENDPOINT_ZOOM, duration: VIEWPORT_DURATION },
+          )
+          return
+        }
+      }
+
+      if (signatureChanged) {
+        void fitView({ padding: 0.16, duration: 250 })
+      }
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [signature, fitView])
+  }, [signature, zoomNodeId, fitView, setCenter, getInternalNode])
 
   return null
 }
@@ -49,11 +87,13 @@ function minimapNodeColor(node: Node): string {
   return method ? methodAccent[method] : '#64748b'
 }
 
-type GraphCanvasProps = {
+export type GraphCanvasProps = {
   nodes: GraphNode[]
   edges: GraphEdge[]
   dark: boolean
   fitViewSignature: string
+  /** Endpoint node to center and zoom in on; null keeps the current viewport. */
+  zoomNodeId?: string | null
   onNodeClick: NodeMouseHandler
   onNodeDoubleClick: NodeMouseHandler
   onPaneClick: () => void
@@ -65,6 +105,7 @@ export function GraphCanvas({
   edges,
   dark,
   fitViewSignature,
+  zoomNodeId = null,
   onNodeClick,
   onNodeDoubleClick,
   onPaneClick,
@@ -80,7 +121,7 @@ export function GraphCanvas({
           fitView
           fitViewOptions={{ padding: 0.16 }}
           minZoom={0.05}
-          maxZoom={2}
+          maxZoom={ACTIVE_ENDPOINT_ZOOM}
           nodesDraggable={false}
           nodesConnectable={false}
           panOnScroll
@@ -97,7 +138,10 @@ export function GraphCanvas({
             nodeColor={minimapNodeColor}
           />
           <Controls showInteractive={false} />
-          <FitViewOnChange signature={fitViewSignature} />
+          <ViewportController
+            signature={fitViewSignature}
+            zoomNodeId={zoomNodeId}
+          />
         </ReactFlow>
       </ReactFlowProvider>
     </div>
