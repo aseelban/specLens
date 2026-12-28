@@ -33,7 +33,7 @@ Large or multi-file specifications are often difficult to read directly: referen
 - **Explain this API** produces a plain-language overview grouped by business feature.
 - **Explain this endpoint** describes what an endpoint does, when to call it, and relevant schema details.
 - **Suggest user flows** returns ordered user flows rendered as Mermaid diagrams, with a toggle between flowchart and sequence views.
-- Large specifications are analyzed by tag in sequential chunks with live progress, partial results when a chunk fails, and cached retries.
+- Specifications with multiple tags are analyzed tag by tag in sequential chunks (and large single-tag specifications are split into chunks), with live progress, partial results when a chunk fails, and cached retries.
 - AI is optional; the application is fully usable without configuring it.
 
 ### Interactive Flowcharts and Diagram Views

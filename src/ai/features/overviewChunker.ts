@@ -38,7 +38,7 @@ export function formatChunkEndpoints(chunk: OverviewChunk): string {
 export function planOverviewChunks(model: ApiModel): OverviewChunk[] {
   const groups = new Map<string, OverviewEndpoint[]>()
   for (const endpoint of model.endpoints) {
-    const tag = endpoint.tags[0]?.trim() || UNTAGGED_TAG
+    const tag = primaryTag(endpoint)
     const group = groups.get(tag) ?? []
     group.push({
       method: endpoint.method,
@@ -66,7 +66,17 @@ export function planOverviewChunks(model: ApiModel): OverviewChunk[] {
   return chunks
 }
 
-/** Specs with 12 endpoints or fewer skip chunking entirely. */
+function primaryTag(endpoint: ApiModel['endpoints'][number]): string {
+  return endpoint.tags[0]?.trim() || UNTAGGED_TAG
+}
+
+/**
+ * Single-request analysis is only safe for small specs that have one tag.
+ * Multi-tag APIs always get one section per tag so a small model cannot answer
+ * for the first tag and silently ignore the others.
+ */
 export function fitsSinglePass(model: ApiModel): boolean {
-  return model.endpoints.length <= SINGLE_PASS_ENDPOINT_LIMIT
+  if (model.endpoints.length > SINGLE_PASS_ENDPOINT_LIMIT) return false
+  const tags = new Set(model.endpoints.map(primaryTag))
+  return tags.size <= 1
 }

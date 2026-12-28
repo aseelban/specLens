@@ -133,6 +133,89 @@ describe('runApiAnalysis', () => {
     expect(text).toContain('## group1')
   })
 
+  it('summarizes every tag of a small multi-tag spec in its own section', async () => {
+    const model = await loadModel(specWith(6, 3))
+    const provider = fakeProvider()
+    const steps: AnalysisStep[][] = []
+
+    const text = await runApiAnalysis({
+      model,
+      target: 'explain-api',
+      budgetTokens: 1_024,
+      complete: provider.complete,
+      cache: memoryCache(),
+      onSteps: (next) => steps.push(next),
+      onText: () => undefined,
+    })
+
+    const labels = steps[0]?.map((step) => step.label) ?? []
+    expect(labels).toEqual([
+      'Analyzing section 1 of 3: group0...',
+      'Analyzing section 2 of 3: group1...',
+      'Analyzing section 3 of 3: group2...',
+    ])
+    expect(provider.calls.length).toBeGreaterThanOrEqual(4)
+    expect(text).toContain('## group0')
+    expect(text).toContain('## group1')
+    expect(text).toContain('## group2')
+  })
+
+  it('merges flows from every tag of a small multi-tag spec', async () => {
+    const model = await loadModel(specWith(6, 3))
+    const flowsPerChunk: string[] = []
+
+    async function* complete(messages: AiMessage[]) {
+      const content = messages[1]?.content ?? ''
+      const endpoints = [...content.matchAll(/(GET \/items\/\d+)/g)].map(
+        (match) => match[1]!,
+      )
+      const first = endpoints[0]
+      const second = endpoints[1]
+      if (!first || !second) {
+        yield '{"flows":[]}'
+        return
+      }
+      const reply = JSON.stringify({
+        flows: [
+          {
+            name: 'Flow',
+            steps: [
+              { title: 'First', endpoint: first },
+              { title: 'Second', endpoint: second },
+            ],
+          },
+        ],
+      })
+      flowsPerChunk.push(reply)
+      yield reply
+    }
+
+    const text = await runApiAnalysis({
+      model,
+      target: 'suggest-flows',
+      budgetTokens: 1_024,
+      complete,
+      cache: memoryCache(),
+      onSteps: () => undefined,
+      onText: () => undefined,
+    })
+
+    const parsed = JSON.parse(text) as {
+      flows: Array<{ tag?: string; steps: Array<{ endpoint: string }> }>
+    }
+    expect(flowsPerChunk).toHaveLength(3)
+    expect(parsed.flows.map((flow) => flow.tag)).toEqual([
+      'group0',
+      'group1',
+      'group2',
+    ])
+    expect(parsed.flows.map((flow) => flow.steps[0]?.endpoint)).toEqual([
+      'GET /items/0',
+      'GET /items/1',
+      'GET /items/2',
+    ])
+  })
+
   it('keeps going when one section fails and reports partial results', async () => {
     const model = await loadModel(specWith(13, 2))
     const provider = fakeProvider(2)

@@ -85,6 +85,25 @@ describe('planOverviewChunks', () => {
     }
   })
 
+  it('does not use a single pass when a small spec has multiple tags', async () => {
+    const parsed = await parseSpec(
+      specWith([
+        { path: '/login', tags: ['Login'] },
+        { path: '/projects', tags: ['Projects'] },
+        { path: '/leads', tags: ['Leads'] },
+      ]),
+    )
+    if (!parsed.ok) throw new Error('invalid spec')
+    const model = buildModel(parsed.spec)
+
+    expect(fitsSinglePass(model)).toBe(false)
+    expect(planOverviewChunks(model).map((chunk) => chunk.tag)).toEqual([
+      'Login',
+      'Projects',
+      'Leads',
+    ])
+  })
+
   it('flattens whitespace in endpoint summaries', () => {
     expect(
       formatEndpointLine({
