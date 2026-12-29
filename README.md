@@ -55,9 +55,10 @@ Large or multi-file specifications are often difficult to read directly: referen
 | State and persistence     | `@tanstack/react-query`, `@tanstack/react-query-persist-client`                                          |
 | Import, export, rendering | `fflate` (ZIP), `html-to-image` (PNG/SVG), `jsPDF` (PDF), `react-window`, `react-markdown`, `remark-gfm` |
 | AI                        | `@mlc-ai/web-llm` (in-browser local models), direct browser requests to supported provider APIs, `zod`   |
+| Analytics                 | Google Tag Manager (`GTM-TSPBWBHT`), loaded globally from `index.html`                                   |
 | Testing and tooling       | Vitest, Testing Library, jsdom, ESLint, Prettier                                                         |
 
-There is no backend, database, or server-side component. Parsed models and UI state are cached in browser storage so a reload can restore the previous spec.
+There is no backend, database, or server-side component. Parsed models and UI state are cached in browser storage so a reload can restore the previous spec. Google Tag Manager is the only third-party analytics script loaded by the app.
 
 ## Getting Started
 
